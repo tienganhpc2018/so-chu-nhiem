@@ -44,7 +44,7 @@ export const TopActionBar = ({
 }) => {
   return (
     <div className="bg-white/80 backdrop-blur-xl border border-purple-100 rounded-3xl p-3 shadow-soft">
-      <div className="flex items-center space-x-2 overflow-x-auto pb-1 custom-scrollbar">
+      <div className="flex flex-wrap items-center gap-2">
         
         {/* 1. Thêm Lớp Mới */}
         <button
