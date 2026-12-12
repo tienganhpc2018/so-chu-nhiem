@@ -21,9 +21,11 @@ import { MarbleRaceModal } from '../marble-race/MarbleRaceModal';
 import { UfoRaceModal } from '../ufo-race/UfoRaceModal';
 import { BlindfoldDuckModal } from '../blindfold-duck/BlindfoldDuckModal';
 import { BoatManModal } from '../boat-man/BoatManModal';
+import ArmyMarchModal from './modals/ArmyMarchModal';
 
 export const BehaviorPage = ({
   currentClass,
+  classes = [],
   students: propStudents = [],
   teacherProfile = null,
   onSelectClass,
@@ -56,6 +58,7 @@ export const BehaviorPage = ({
     ufoRace: false,
     blindfoldDuck: false,
     boatMan: false,
+    armyMarch: false,
     timer: false,
     seating: false
   });
@@ -501,6 +504,7 @@ export const BehaviorPage = ({
   const handleResetCalled = () => {
     soundFx.playClick();
     setCalledStudentIds([]);
+    updateStudentsState(students.map((st) => ({ ...st, called_at: null })));
   };
 
   // Filtered Students List
@@ -579,6 +583,7 @@ export const BehaviorPage = ({
         onOpenUfoRace={() => openModal('ufoRace')}
         onOpenBlindfoldDuck={() => openModal('blindfoldDuck')}
         onOpenBoatMan={() => openModal('boatMan')}
+        onOpenArmyMarch={() => openModal('armyMarch')}
         onOpenTimer={() => openModal('timer')}
         onOpenSeatingChart={() => openModal('seating')}
         onResetCalled={handleResetCalled}
@@ -907,6 +912,71 @@ export const BehaviorPage = ({
         }}
         onAwardPointsToStudent={(studentId, points, reason) => {
           handleApplyPointChange(studentId, points, 'plus', reason);
+        }}
+      />
+
+      {/* 17. Bộ Đội Hành Quân V2 Pro - Gọi Tên & Phát Thưởng 🎖️ */}
+      <ArmyMarchModal
+        isOpen={modalState.armyMarch}
+        onClose={() => closeModal('armyMarch')}
+        classes={classes.length > 0 ? classes : (currentClass ? [currentClass] : [])}
+        currentClass={currentClass}
+        currentClassId={currentClass?.id || null}
+        students={students}
+        calledStudentIds={calledStudentIds}
+        onSelectClass={(cid) => {
+          const found = classes.find((c) => String(c.id) === String(cid));
+          if (found) onSelectClass?.(found);
+        }}
+        onMarkCalled={(studentId) => {
+          if (!studentId) return;
+          setCalledStudentIds((prev) =>
+            prev.includes(studentId) ? prev : [...prev, studentId]
+          );
+          const nowIso = new Date().toISOString();
+          setStudents((prev) => {
+            const updated = prev.map((st) =>
+              st.id === studentId ? { ...st, called_at: nowIso } : st
+            );
+            const classKey = currentClass?.id || 'default_class';
+            try {
+              localStorage.setItem(`behavior_students_${classKey}`, JSON.stringify(updated));
+            } catch (e) {}
+            return updated;
+          });
+        }}
+        onAwardStudent={async (studentId, points, mode) => {
+          const reason =
+            mode === 'first_1'
+              ? 'Quán quân về nhất Bộ Đội Hành Quân'
+              : 'Thưởng nhiệm vụ Bộ Đội Hành Quân';
+          handleApplyPointChange(studentId, points, 'plus', reason);
+
+          // Đồng bộ điểm sao lên Supabase nếu học sinh thuộc DB thật (UUID)
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            String(studentId || '')
+          );
+          if (isUuid && currentClass?.id) {
+            try {
+              const target = students.find((st) => st.id === studentId);
+              const nextStars = (target?.plus_points || 0) + points;
+              await Promise.allSettled([
+                supabase
+                  .from('students')
+                  .update({ total_stars: nextStars })
+                  .eq('id', studentId),
+                supabase.from('point_history').insert({
+                  student_id: studentId,
+                  class_id: currentClass.id,
+                  points_changed: points,
+                  reason,
+                  action_type: 'add',
+                }),
+              ]);
+            } catch (err) {
+              console.error('Lỗi đồng bộ điểm Bộ Đội Hành Quân:', err);
+            }
+          }
         }}
       />
 

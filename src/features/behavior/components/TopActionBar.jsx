@@ -34,6 +34,7 @@ export const TopActionBar = ({
   onOpenUfoRace,
   onOpenBlindfoldDuck,
   onOpenBoatMan,
+  onOpenArmyMarch,
   onOpenTimer,
   onOpenSeatingChart,
   onResetCalled,
@@ -230,11 +231,24 @@ export const TopActionBar = ({
             soundFx.playClick();
             onOpenBoatMan?.();
           }}
-          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 text-white font-extrabold text-xs shadow-md shadow-sky-200 hover:scale-105 active:scale-95 transition-all animate-pulse"
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 text-white font-extrabold text-xs shadow-md shadow-sky-200 hover:scale-105 active:scale-95 transition-all"
           title="Trò chơi giáo dục Người Lái Đò: gọi tên học sinh ngủ quên khi cập bến"
         >
           <span className="text-sm">🚣</span>
           <span>Người Lái Đò ⛵</span>
+        </button>
+
+        {/* 10.9. Bộ Đội Hành Quân V2 Pro (Gọi Tên / Phát Thưởng) 🎖️ */}
+        <button
+          onClick={() => {
+            soundFx.playClick();
+            onOpenArmyMarch?.();
+          }}
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-700 via-green-700 to-lime-600 text-white font-extrabold text-xs shadow-md shadow-emerald-200 border border-amber-300/60 hover:scale-105 active:scale-95 transition-all animate-pulse"
+          title="Trò chơi Bộ Đội Hành Quân V2 Pro: 3 chế độ gọi tên & phát thưởng (1 về cuối, 3 về cuối, về nhất nhận thưởng)"
+        >
+          <span className="text-sm">🎖️</span>
+          <span>Bộ Đội Hành Quân 🇻🇳</span>
         </button>
 
         {/* 11. Bấm Giờ ⏱️ */}

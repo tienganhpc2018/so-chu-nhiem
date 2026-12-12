@@ -442,6 +442,7 @@ const MainLayout = () => {
           {activeTab === 'behavior' && (
             <BehaviorPage
               currentClass={currentClass}
+              classes={classes}
               students={students}
               teacherProfile={profile}
               onSelectClass={setCurrentClass}
