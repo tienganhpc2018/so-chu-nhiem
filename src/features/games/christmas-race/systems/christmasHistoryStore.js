@@ -8,6 +8,24 @@ const ACTIVE_ROUND_KEY = 'christmas_race_active_round_v1';
 const HISTORY_KEY = 'christmas_race_history_v1';
 const GIFTS_KEY = 'christmas_race_gifts_v1';
 const CALLED_CYCLE_PREFIX = 'christmas_race_called_';
+const GENDER_OVERRIDE_PREFIX = 'christmas_race_gender_';
+
+export function loadGenderOverrides(classId = 'default') {
+  try {
+    const raw = localStorage.getItem(`${GENDER_OVERRIDE_PREFIX}${classId || 'default'}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+export function saveGenderOverrides(classId = 'default', map = {}) {
+  try {
+    localStorage.setItem(`${GENDER_OVERRIDE_PREFIX}${classId || 'default'}`, JSON.stringify(map));
+  } catch (e) {}
+}
 
 export function loadPreferences(teacherKey = 'default') {
   try {

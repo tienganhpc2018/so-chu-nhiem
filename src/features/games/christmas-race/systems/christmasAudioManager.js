@@ -291,6 +291,13 @@ class ChristmasAudioManager {
     });
   }
 
+  playGiftPickup() {
+    if (!this.sfxEnabled) return;
+    // Âm thanh nhặt quà trên đường chạy trong trẻo, gọn nhẹ (không lấn át nhạc nền)
+    this._playTone(987.77, 0, 0.07, 'sine', 0.16, 'sfx');
+    this._playTone(1318.51, 0.05, 0.12, 'triangle', 0.18, 'sfx');
+  }
+
   playCorrect() {
     if (!this.sfxEnabled) return;
     this._playTone(587.33, 0, 0.14, 'triangle', 0.28, 'sfx');

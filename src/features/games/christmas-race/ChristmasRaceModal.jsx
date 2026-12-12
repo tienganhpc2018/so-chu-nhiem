@@ -14,12 +14,14 @@ import {
   clearActiveRoundSnapshot,
   loadActiveRoundSnapshot,
   loadClassCalledCycle,
+  loadGenderOverrides,
   loadGiftPool,
   loadPreferences,
   loadRaceHistory,
   recordRaceHistoryEntry,
   saveActiveRoundSnapshot,
   saveClassCalledCycle,
+  saveGenderOverrides,
   saveGiftPool,
   savePreferences,
 } from './systems/christmasHistoryStore';
@@ -58,6 +60,7 @@ export default function ChristmasRaceModal({
   const [prefs, setPrefs] = useState(() => loadPreferences(teacherKey));
   const [tempStudents, setTempStudents] = useState(null);
   const [excludedIds, setExcludedIds] = useState([]);
+  const [genderOverrides, setGenderOverrides] = useState(() => loadGenderOverrides(classKey));
   const [cycleState, setCycleState] = useState(() => loadClassCalledCycle(classKey));
   const [giftPool, setGiftPool] = useState(() => loadGiftPool());
   const [historyList, setHistoryList] = useState(() => loadRaceHistory());
@@ -81,6 +84,8 @@ export default function ChristmasRaceModal({
   });
   const [introCountdown, setIntroCountdown] = useState(3);
   const [liveRanking, setLiveRanking] = useState([]);
+  const [giftHuntLeaders, setGiftHuntLeaders] = useState([]);
+  const [giftHunterAwarded, setGiftHunterAwarded] = useState(false);
   const [currentOutcome, setCurrentOutcome] = useState(null);
   const [activeQuestion, setActiveQuestion] = useState(() => ENGLISH_QUESTION_BANK[0]);
   const [answerStatus, setAnswerStatus] = useState(null);
@@ -98,9 +103,10 @@ export default function ChristmasRaceModal({
   const [tabPausedNotice, setTabPausedNotice] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Đồng bộ chu kỳ chống trùng & recovery khi đổi lớp
+  // Đồng bộ chu kỳ chống trùng, override giới tính & recovery khi đổi lớp
   useEffect(() => {
     setCycleState(loadClassCalledCycle(classKey));
+    setGenderOverrides(loadGenderOverrides(classKey));
     setRecoverySnapshot(loadActiveRoundSnapshot(classKey));
     setExcludedIds([]);
   }, [classKey]);
@@ -148,10 +154,26 @@ export default function ChristmasRaceModal({
     setPrefs((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const normalizedSourceStudents = useMemo(
-    () => normalizeParticipantsWithShortNames(tempStudents || students),
-    [tempStudents, students]
+  const handleToggleStudentGender = useCallback(
+    (studentId, currentGender) => {
+      const sid = String(studentId);
+      const nextGender = currentGender === 'female' ? 'male' : 'female';
+      setGenderOverrides((prev) => {
+        const next = { ...prev, [sid]: nextGender };
+        saveGenderOverrides(classKey, next);
+        return next;
+      });
+    },
+    [classKey]
   );
+
+  const normalizedSourceStudents = useMemo(() => {
+    const base = normalizeParticipantsWithShortNames(tempStudents || students);
+    return base.map((st) => {
+      const ov = genderOverrides[String(st.id)];
+      return ov ? { ...st, normalizedGender: ov } : st;
+    });
+  }, [tempStudents, students, genderOverrides]);
 
   // Tạo danh sách đội cho Mode 04 (Team Race)
   const buildTeamEntries = useCallback(
@@ -276,7 +298,11 @@ export default function ChristmasRaceModal({
         durationSeconds: durSec,
         mode: raceMode,
         showIntro321: prefs.showIntro321,
+        giftHuntEnabled: prefs.giftHuntEnabled !== false,
         callbacks: {
+          onGiftPickup: () => {
+            christmasAudio.playGiftPickup();
+          },
           onStateChange: (nextState, snap) => {
             setRaceState(nextState);
             if (nextState === 'RACING') {
@@ -338,6 +364,8 @@ export default function ChristmasRaceModal({
       setCurrentOutcome(outcome);
       setRaceState(sim.state);
       setLiveRanking(sim.getLiveRanking());
+      setGiftHuntLeaders([]);
+      setGiftHunterAwarded(false);
       setHudClock(sim.lastClockSnap);
       setIntroCountdown(3);
       setShowWinnerCard(sim.state === 'WINNER_REVEAL');
@@ -504,10 +532,13 @@ export default function ChristmasRaceModal({
 
   // Cập nhật HUD từ Canvas (~10Hz) + định kỳ lưu snapshot F5 mỗi 1 giây
   const handleHudTick = useCallback(
-    ({ clock, state, introSecondsLeft, ranking }) => {
+    ({ clock, state, introSecondsLeft, ranking, giftHuntLeaders: leaders }) => {
       setHudClock(clock);
       setIntroCountdown(introSecondsLeft);
       setLiveRanking(ranking);
+      if (Array.isArray(leaders)) {
+        setGiftHuntLeaders(leaders);
+      }
 
       const now = Date.now();
       if (
@@ -619,6 +650,7 @@ export default function ChristmasRaceModal({
           onSetTempStudents={setTempStudents}
           excludedIds={excludedIds}
           onChangeExcludedIds={setExcludedIds}
+          onToggleStudentGender={handleToggleStudentGender}
           calledIds={cycleState.calledIds}
           crossGameCalledIds={calledStudentIds}
           onRestoreCalledStudent={handleRestoreCalledStudent}
@@ -672,6 +704,7 @@ export default function ChristmasRaceModal({
               <ChristmasQuestionPanel
                 classId={classKey}
                 className={currentClass?.name || ''}
+                classes={classes}
                 activeQuestion={activeQuestion}
                 onSelectQuestion={setActiveQuestion}
                 raceState={raceState}
@@ -737,6 +770,21 @@ export default function ChristmasRaceModal({
         isOpen={showWinnerCard}
         onHideCard={() => setShowWinnerCard(false)}
         winners={currentOutcome?.winners || []}
+        giftHuntLeaders={giftHuntLeaders}
+        giftHunterAwarded={giftHunterAwarded}
+        onAwardGiftHunter={async (hunter) => {
+          if (giftHunterAwarded || !hunter) return;
+          setGiftHunterAwarded(true);
+          if (hunter.isTeam && hunter.members?.length > 0) {
+            await onAwardTeam?.(
+              hunter.members.map((m) => m.id),
+              1,
+              `Vua Săn Quà ${hunter.full_name}`
+            );
+          } else {
+            await onAwardStudent?.(hunter.id, 1, 'christmas_gift:Vua Săn Quà Đường Đua');
+          }
+        }}
         mode={prefs.mode}
         showAvatar={prefs.showResultAvatar}
         awardedThisRound={awardedThisRound}

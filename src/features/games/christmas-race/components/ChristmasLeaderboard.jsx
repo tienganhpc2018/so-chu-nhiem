@@ -127,6 +127,11 @@ export default function ChristmasLeaderboard({
                         <div className="text-[10px] text-slate-300 flex items-center gap-1.5">
                           <span>Số #{item.numberLabel}</span>
                           {item.isTeam && <span>• Đại diện Đội</span>}
+                          {item.bonusPoints > 0 && (
+                            <span className="text-amber-300 font-black">
+                              • 🎁 +{item.bonusPoints}đ săn quà
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>

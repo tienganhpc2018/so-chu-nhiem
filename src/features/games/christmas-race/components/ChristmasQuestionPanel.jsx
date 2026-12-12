@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -12,25 +12,39 @@ import {
   PlusCircle,
   Trash2,
   ClipboardPaste,
+  Download,
+  Upload,
+  Copy,
+  Cloud,
+  HardDrive,
 } from 'lucide-react';
+import { supabase } from '../../../../lib/supabase';
 import {
   ENGLISH_QUESTION_BANK,
   ENGLISH_GRADES,
   ENGLISH_SKILLS,
-  loadCustomChristmasQuestions,
-  saveCustomChristmasQuestions,
   parseQuickTeacherQuestions,
 } from '../config/englishQuestionBank';
+import {
+  buildTeacherQuestionsExport,
+  copyTeacherQuestionsToClass,
+  deleteTeacherQuestionSynced,
+  fetchTeacherQuestionsSynced,
+  loadLocalTeacherQuestions,
+  parseImportedTeacherQuestionsFile,
+  saveTeacherQuestionsSynced,
+} from '../systems/teacherQuestionSync';
 import { christmasAudio } from '../systems/christmasAudioManager';
 
 /**
  * Bảng câu hỏi Tiếng Anh THCS (English 6–9 Global Success) + Bộ câu hỏi riêng của Thầy theo từng lớp
- * - KHÔNG BAO GIỜ tự hiện đáp án khi đồng hồ về 0 — chỉ hiện khi Giáo viên bấm xác nhận!
- * - Nút "➕ Thêm nhanh câu hỏi của Thầy": nhập nhanh 1 câu HOẶC dán hàng loạt từ Word/Excel và lưu theo lớp.
+ * - Đồng bộ tự động với Supabase (nếu đã chạy migration 003) & dự phòng lưu cục bộ không lỗi
+ * - Hỗ trợ Xuất/Nhập .json/.txt & Chép sang các lớp cùng khối trong 1 bấm
  */
 export default function ChristmasQuestionPanel({
   classId = 'default',
   className = '',
+  classes = [],
   activeQuestion,
   onSelectQuestion,
   raceState = 'READY',
@@ -40,15 +54,16 @@ export default function ChristmasQuestionPanel({
   onGradeAnswer,
 }) {
   const [customQuestions, setCustomQuestions] = useState(() =>
-    loadCustomChristmasQuestions(classId)
+    loadLocalTeacherQuestions(classId)
   );
+  const [cloudSynced, setCloudSynced] = useState(false);
   const [gradeFilter, setGradeFilter] = useState('Tất cả');
   const [skillFilter, setSkillFilter] = useState('Tất cả');
   const [selectedOption, setSelectedOption] = useState(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
 
-  // Form Thêm nhanh câu hỏi của Thầy
+  // Form Thêm nhanh & Quản lý bộ câu hỏi của Thầy
   const [showAddForm, setShowAddForm] = useState(false);
   const [addMode, setAddMode] = useState('single'); // 'single' | 'bulk'
   const [qText, setQText] = useState('');
@@ -59,11 +74,27 @@ export default function ChristmasQuestionPanel({
   const [correctIdx, setCorrectIdx] = useState(0);
   const [qExplain, setQExplain] = useState('');
   const [bulkText, setBulkText] = useState('');
+  const [copyTargetClassId, setCopyTargetClassId] = useState('');
   const [formNotice, setFormNotice] = useState('');
+  const importFileRef = useRef(null);
 
   useEffect(() => {
-    setCustomQuestions(loadCustomChristmasQuestions(classId));
+    let alive = true;
+    setCustomQuestions(loadLocalTeacherQuestions(classId));
+    fetchTeacherQuestionsSynced(classId, supabase).then(({ questions, syncedDb }) => {
+      if (!alive) return;
+      setCustomQuestions(questions);
+      setCloudSynced(syncedDb);
+    });
+    return () => {
+      alive = false;
+    };
   }, [classId]);
+
+  const otherClasses = useMemo(
+    () => classes.filter((c) => String(c.id) !== String(classId)),
+    [classes, classId]
+  );
 
   const allQuestions = useMemo(
     () => [...customQuestions, ...ENGLISH_QUESTION_BANK],
@@ -95,7 +126,7 @@ export default function ChristmasQuestionPanel({
     selectFreshQuestion(next);
   };
 
-  const handleSaveSingleQuestion = (e) => {
+  const handleSaveSingleQuestion = async (e) => {
     e.preventDefault();
     const trimmed = qText.trim();
     if (!trimmed) {
@@ -118,7 +149,8 @@ export default function ChristmasQuestionPanel({
     };
     const nextList = [newQ, ...customQuestions];
     setCustomQuestions(nextList);
-    saveCustomChristmasQuestions(nextList, classId);
+    const { syncedDb } = await saveTeacherQuestionsSynced([newQ], nextList, classId, supabase);
+    if (syncedDb) setCloudSynced(true);
     setGradeFilter('⭐ Câu hỏi của Thầy');
     selectFreshQuestion(newQ);
     setQText('');
@@ -131,7 +163,7 @@ export default function ChristmasQuestionPanel({
     setFormNotice('');
   };
 
-  const handleSaveBulkQuestions = () => {
+  const handleSaveBulkQuestions = async () => {
     const parsed = parseQuickTeacherQuestions(bulkText);
     if (parsed.length === 0) {
       setFormNotice(
@@ -145,7 +177,8 @@ export default function ChristmasQuestionPanel({
     }));
     const nextList = [...withClass, ...customQuestions];
     setCustomQuestions(nextList);
-    saveCustomChristmasQuestions(nextList, classId);
+    const { syncedDb } = await saveTeacherQuestionsSynced(withClass, nextList, classId, supabase);
+    if (syncedDb) setCloudSynced(true);
     setGradeFilter('⭐ Câu hỏi của Thầy');
     selectFreshQuestion(withClass[0]);
     setBulkText('');
@@ -153,12 +186,80 @@ export default function ChristmasQuestionPanel({
     setFormNotice('');
   };
 
-  const handleDeleteCustomQuestion = (id) => {
+  const handleDeleteCustomQuestion = async (id) => {
     const nextList = customQuestions.filter((q) => q.id !== id);
     setCustomQuestions(nextList);
-    saveCustomChristmasQuestions(nextList, classId);
+    await deleteTeacherQuestionSynced(id, nextList, classId, supabase);
     const fallback = nextList[0] || ENGLISH_QUESTION_BANK[0];
     selectFreshQuestion(fallback);
+  };
+
+  const handleExportQuestions = (fmt) => {
+    if (customQuestions.length === 0) {
+      setFormNotice('Lớp này chưa có câu hỏi riêng nào của Thầy để xuất file.');
+      return;
+    }
+    const content = buildTeacherQuestionsExport(customQuestions, fmt);
+    const mime = fmt === 'json' ? 'application/json;charset=utf-8;' : 'text/plain;charset=utf-8;';
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bo-cau-hoi-noel-${(className || 'lop').replace(/\s+/g, '-')}.${fmt}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setFormNotice(`✅ Đã xuất ${customQuestions.length} câu hỏi ra file .${fmt}!`);
+  };
+
+  const handleImportQuestionsFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const imported = parseImportedTeacherQuestionsFile(String(ev.target?.result || ''));
+      if (imported.length === 0) {
+        setFormNotice('File chưa có câu hỏi hợp lệ (.json hoặc .txt phân tách bằng dấu |).');
+        return;
+      }
+      const withClass = imported.map((q) => ({
+        ...q,
+        unit: className ? `Ôn tập lớp ${className}` : q.unit,
+      }));
+      const nextList = [...withClass, ...customQuestions];
+      setCustomQuestions(nextList);
+      const { syncedDb } = await saveTeacherQuestionsSynced(withClass, nextList, classId, supabase);
+      if (syncedDb) setCloudSynced(true);
+      setGradeFilter('⭐ Câu hỏi của Thầy');
+      selectFreshQuestion(withClass[0]);
+      setFormNotice(`✅ Đã nhập ${withClass.length} câu hỏi từ file "${file.name}"!`);
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  const handleCopyToOtherClass = async () => {
+    if (!copyTargetClassId || customQuestions.length === 0) {
+      setFormNotice('Thầy vui lòng chọn lớp đích cần chia sẻ bộ câu hỏi.');
+      return;
+    }
+    const targetObj = otherClasses.find((c) => String(c.id) === String(copyTargetClassId));
+    const { copiedCount, syncedDb } = await copyTeacherQuestionsToClass(
+      customQuestions,
+      copyTargetClassId,
+      targetObj?.name || '',
+      supabase
+    );
+    if (copiedCount === 0) {
+      setFormNotice(`Lớp ${targetObj?.name || ''} đã có sẵn toàn bộ các câu hỏi này.`);
+    } else {
+      setFormNotice(
+        `✅ Đã chép ${copiedCount} câu hỏi sang Lớp ${targetObj?.name || ''}${
+          syncedDb ? ' (đã đồng bộ Supabase)' : ''
+        }!`
+      );
+    }
   };
 
   const handlePlayEnglishAudio = () => {
@@ -292,14 +393,29 @@ export default function ChristmasQuestionPanel({
         {showAddForm && (
           <div className="p-3 rounded-2xl bg-slate-950/90 border-2 border-amber-300/60 space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-black text-amber-300">
-                  ✍️ Thêm câu hỏi lưu riêng cho {className ? `Lớp ${className}` : 'lớp hiện tại'}
+                  ✍️ Bộ câu hỏi {className ? `Lớp ${className}` : 'lớp hiện tại'} ({customQuestions.length})
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    cloudSynced
+                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                      : 'bg-white/10 text-slate-300'
+                  }`}
+                  title={
+                    cloudSynced
+                      ? 'Đã đồng bộ 2 chiều với Supabase (soạn ở nhà, mở tại lớp có ngay)'
+                      : 'Đang lưu cục bộ trên máy này (chạy SQL migration 003 để đồng bộ đa máy)'
+                  }
+                >
+                  {cloudSynced ? <Cloud className="w-3 h-3" /> : <HardDrive className="w-3 h-3" />}
+                  {cloudSynced ? 'Cloud DB' : 'Lưu cục bộ'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setAddMode('single')}
-                  className={`px-2.5 py-1 rounded-lg font-bold ${
+                  className={`px-2 py-1 rounded-lg font-bold ${
                     addMode === 'single' ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white'
                   }`}
                 >
@@ -308,12 +424,12 @@ export default function ChristmasQuestionPanel({
                 <button
                   type="button"
                   onClick={() => setAddMode('bulk')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
                     addMode === 'bulk' ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white'
                   }`}
                 >
-                  <ClipboardPaste className="w-3.5 h-3.5" />
-                  Dán nhiều câu từ Word/Excel
+                  <ClipboardPaste className="w-3 h-3" />
+                  Dán Word/Excel
                 </button>
               </div>
               <button
@@ -323,6 +439,62 @@ export default function ChristmasQuestionPanel({
               >
                 ✕ Đóng
               </button>
+            </div>
+
+            {/* Thanh Xuất / Nhập file (.json / .txt) & Chép sang lớp cùng khối */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10 text-[11px]">
+              <button
+                type="button"
+                onClick={() => handleExportQuestions('json')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600/70 hover:bg-sky-500 text-white font-bold"
+              >
+                <Download className="w-3 h-3" /> Xuất .json
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportQuestions('txt')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600/70 hover:bg-indigo-500 text-white font-bold"
+              >
+                <Download className="w-3 h-3" /> Xuất .txt
+              </button>
+              <button
+                type="button"
+                onClick={() => importFileRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/70 hover:bg-teal-500 text-white font-bold"
+              >
+                <Upload className="w-3 h-3" /> Nhập .json / .txt
+              </button>
+              <input
+                ref={importFileRef}
+                type="file"
+                accept=".json,.txt"
+                onChange={handleImportQuestionsFile}
+                className="hidden"
+              />
+
+              {otherClasses.length > 0 && (
+                <div className="ml-auto flex items-center gap-1.5">
+                  <select
+                    value={copyTargetClassId}
+                    onChange={(e) => setCopyTargetClassId(e.target.value)}
+                    className="px-2 py-1 rounded-lg bg-slate-900 border border-white/20 text-[11px] text-amber-200 font-bold"
+                  >
+                    <option value="">-- Chọn lớp cùng khối --</option>
+                    {otherClasses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Lớp {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleCopyToOtherClass}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black"
+                  >
+                    <Copy className="w-3 h-3" /> Chép sang lớp này
+                  </button>
+                </div>
+              )}
             </div>
 
             {formNotice && (

@@ -32,6 +32,7 @@ export default function ChristmasSetupView({
   onSetTempStudents,
   excludedIds = [],
   onChangeExcludedIds,
+  onToggleStudentGender,
   calledIds = [],
   crossGameCalledIds = [],
   onRestoreCalledStudent,
@@ -209,6 +210,7 @@ export default function ChristmasSetupView({
           counters={counters}
           teamCount={prefs.teamCount || 4}
           onChangeExcludedIds={onChangeExcludedIds}
+          onToggleStudentGender={onToggleStudentGender}
           onRestoreCalledStudent={onRestoreCalledStudent}
           onResetCycle={onResetCycle}
           onNotice={setInlineNotice}
@@ -408,6 +410,8 @@ export default function ChristmasSetupView({
 
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             {[
+              { key: 'giftHuntEnabled', label: '🎁 Săn Quà Đường Đua (+Điểm phụ)' },
+              { key: 'funAccessoriesEnabled', label: '🕶️ Phụ kiện vui (Kính/Khăn/Sừng)' },
               { key: 'removeWinner', label: 'Chống gọi trùng (Loại thắng)' },
               { key: 'useCrossGameAntiRepeat', label: 'Chống trùng xuyên Game' },
               { key: 'showIntro321', label: 'Đếm mở màn 3-2-1-GO' },

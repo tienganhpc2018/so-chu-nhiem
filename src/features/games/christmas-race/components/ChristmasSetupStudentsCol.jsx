@@ -31,6 +31,7 @@ export default function ChristmasSetupStudentsCol({
   counters,
   teamCount = 4,
   onChangeExcludedIds,
+  onToggleStudentGender,
   onRestoreCalledStudent,
   onResetCycle,
   onNotice,
@@ -344,6 +345,18 @@ export default function ChristmasSetupStudentsCol({
                 </button>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleStudentGender?.(st.id, st.normalizedGender)}
+                    className={`px-1.5 py-0.5 rounded-lg text-[10px] font-black border transition ${
+                      st.normalizedGender === 'female'
+                        ? 'bg-pink-500/25 border-pink-300/60 text-pink-100 hover:bg-pink-500/40'
+                        : 'bg-sky-500/25 border-sky-300/60 text-sky-100 hover:bg-sky-500/40'
+                    }`}
+                    title="Bấm 1 chạm để đổi tạo hình Ông Già Noel (Nam) ↔ Cô Bé Noel (Nữ)"
+                  >
+                    {st.normalizedGender === 'female' ? '👧 Nữ' : '👦 Nam'}
+                  </button>
                   {isAbsent && (
                     <span className="px-1.5 py-0.5 rounded bg-rose-600/80 text-[10px] font-bold">
                       Vắng

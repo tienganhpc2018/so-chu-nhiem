@@ -16,6 +16,10 @@ import {
 import { ChristmasRaceSimulation } from '../systems/raceSimulation.js';
 import { buildHistoryCsv } from '../systems/christmasHistoryStore.js';
 import { parseQuickTeacherQuestions } from '../config/englishQuestionBank.js';
+import {
+  buildTeacherQuestionsExport,
+  parseImportedTeacherQuestionsFile,
+} from '../systems/teacherQuestionSync.js';
 
 let passed = 0;
 let failed = 0;
@@ -277,6 +281,61 @@ runTest('Phân biệt HS Nam/Nữ (Ông Già Noel / Cô Bé Noel) & parse câu h
   assert.equal(parsed[0].correctIndex, 1);
   assert.equal(parsed[0].explanation, 'Ngôi thứ 3 số ít');
   assert.equal(parsed[1].correctIndex, 1);
+});
+
+// 11. Săn Quà Đường Đua: nhân vật nhặt quà + bật nhảy + giữ nguyên Top 1 công bằng ở vạch đích
+runTest('Gift Hunt trên đường đua: nhặt được quà thưởng phụ mà không làm đổi người thắng', () => {
+  let clock = 0;
+  const pool = normalizeParticipantsWithShortNames(makeStudents(20));
+  const outcome = createFairRaceOutcome({ eligibleParticipants: pool, winnerCount: 1 });
+  let pickupCalls = 0;
+  const sim = new ChristmasRaceSimulation({
+    outcome,
+    durationSeconds: 20,
+    showIntro321: false,
+    giftHuntEnabled: true,
+    nowFn: () => clock,
+    callbacks: {
+      onGiftPickup: () => {
+        pickupCalls += 1;
+      },
+    },
+  });
+  assert.ok(sim.trackGifts.length >= 8);
+  sim.start();
+  for (let step = 1; step <= 200; step++) {
+    clock = step * 100;
+    sim.update(0.1, 1280, 720);
+  }
+  assert.ok(pickupCalls > 0, 'Phải có ít nhất 1 nhân vật nhặt được hộp quà trên đường đua');
+  assert.ok(sim.getGiftHuntLeaders().length > 0, 'Phải có Vua Săn Quà');
+  assert.equal(sim.getLiveRanking()[0].id, outcome.winnerIds[0], 'Săn quà không được đổi Top 1');
+});
+
+// 12. Xuất / Nhập bộ câu hỏi của Thầy (.json và .txt) bảo toàn 100% tiếng Việt & đáp án
+runTest('Teacher Question Export/Import (.json & .txt) bảo toàn dữ liệu 100%', () => {
+  const sample = [
+    {
+      id: 'q-1',
+      question: 'She usually ___ to school.',
+      options: ['go', 'goes', 'going', 'went'],
+      correctIndex: 1,
+      explanation: 'Thì Hiện tại đơn ngôi 3 số ít',
+      skill: 'Grammar',
+      unit: 'Unit 1',
+    },
+  ];
+  const jsonStr = buildTeacherQuestionsExport(sample, 'json');
+  const fromJson = parseImportedTeacherQuestionsFile(jsonStr);
+  assert.equal(fromJson.length, 1);
+  assert.equal(fromJson[0].correctIndex, 1);
+  assert.equal(fromJson[0].explanation, 'Thì Hiện tại đơn ngôi 3 số ít');
+
+  const txtStr = buildTeacherQuestionsExport(sample, 'txt');
+  const fromTxt = parseImportedTeacherQuestionsFile(txtStr);
+  assert.equal(fromTxt.length, 1);
+  assert.equal(fromTxt[0].correctIndex, 1);
+  assert.equal(fromTxt[0].options[1], 'goes');
 });
 
 console.log(`\n=== KẾT QUẢ KIỂM THỬ CHRISTMAS RACE: ${passed} PASS / ${failed} FAIL ===`);

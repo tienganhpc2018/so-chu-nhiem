@@ -4,6 +4,21 @@
 
 const OUTLINE = '#1E293B';
 
+/**
+ * Chọn phụ kiện vui nhộn ổn định theo ID học sinh để học sinh dễ nhận ra nhân vật của mình trên Tivi:
+ * 'glasses' (kính tròn), 'scarf' (khăn choàng sọc bay), 'antlers' (sừng tuần lộc mini), 'none'
+ */
+function resolveAccessoryType(runner) {
+  if (runner.accessory) return runner.accessory;
+  const key = String(runner.id || runner.seatIndex || '1');
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  }
+  const mods = ['glasses', 'scarf', 'antlers', 'none'];
+  return mods[Math.abs(hash) % mods.length];
+}
+
 function drawBootedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false, isFemale = false) {
   const thighLen = 8.5;
   const shinLen = 8.5;
@@ -133,12 +148,14 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
     scale = 1,
     showNumber = true,
     isHighlight = false,
+    showAccessories = true,
   } = opts;
 
   const state = runner.animState || 'idle';
   const phase = runner.stridePhase || 0;
   const seed = runner.seed || 1;
   const isFemale = !runner.isTeam && runner.normalizedGender === 'female';
+  const accessory = showAccessories ? resolveAccessoryType(runner) : 'none';
   const coatColor = runner.teamColor || (isFemale ? '#E11D48' : '#D62839');
   const hatTrim = runner.hatTrim || '#F8FCFF';
   const sackColor = runner.sackColor || (isFemale ? '#CA8A04' : '#B45309');
@@ -341,6 +358,45 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
     ctx.strokeRect(-3.4, -8.2, 6.8, 5);
   }
 
+  // Phụ kiện 1: Khăn choàng len sọc Noel quấn cổ + đuôi khăn bay phất phới phía sau
+  if (accessory === 'scarf') {
+    const flap = isRunning ? Math.sin(phase * 1.4) * 3.5 : Math.sin(time * 4 + seed) * 1.1;
+    ctx.save();
+    // Đuôi khăn bay ra sau lưng
+    ctx.fillStyle = '#146B3A';
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-7, -16.5);
+    ctx.quadraticCurveTo(-15, -18 + flap * 0.5, -21, -13 + flap);
+    ctx.lineTo(-19, -8.5 + flap);
+    ctx.quadraticCurveTo(-13, -12 + flap * 0.4, -6, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Sọc vàng trang trí trên khăn
+    ctx.strokeStyle = '#FFD166';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-14, -14.5 + flap * 0.4);
+    ctx.lineTo(-12.5, -11 + flap * 0.4);
+    ctx.moveTo(-18.5, -12.5 + flap * 0.8);
+    ctx.lineTo(-17, -9.2 + flap * 0.8);
+    ctx.stroke();
+    // Vòng khăn quanh cổ
+    ctx.fillStyle = '#146B3A';
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-9.2, -18.5, 18.4, 4.4, 2.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFD166';
+    ctx.fillRect(-4, -18.2, 2.4, 3.8);
+    ctx.fillRect(2, -18.2, 2.4, 3.8);
+    ctx.restore();
+  }
+
   // 3c. Đầu tròn Chibi: Nam có râu trắng Santa | Nữ có 2 bím tóc tết nơ đỏ + mái + lông mi cong
   ctx.save();
   ctx.translate(0, -24);
@@ -458,6 +514,59 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
 
   // Mũ đỏ Noel + quả bông nảy theo chuyển động chạy
   const pomBounce = isRunning ? Math.sin(phase - 0.7) * 3.5 : Math.sin(time * 3.5 + seed) * 1.2;
+
+  // Phụ kiện 2: Kính tròn tri thức lấp lánh trên khuôn mặt
+  if (accessory === 'glasses') {
+    ctx.save();
+    ctx.strokeStyle = '#D97706';
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.38)';
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(-1.2, -1.2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5.4, -1.2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Cầu nối kính
+    ctx.beginPath();
+    ctx.moveTo(2.2, -1.3);
+    ctx.lineTo(2.0, -1.3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Phụ kiện 3: Sừng tuần lộc mini cài 2 bên mũ Noel có chuông vàng
+  if (accessory === 'antlers') {
+    ctx.save();
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    // Sừng trái
+    ctx.beginPath();
+    ctx.moveTo(-7, -8.5);
+    ctx.lineTo(-10.5, -17.5);
+    ctx.moveTo(-9, -13.5);
+    ctx.lineTo(-13.5, -15.5);
+    ctx.moveTo(-9.5, -15);
+    ctx.lineTo(-6.5, -18.5);
+    // Sừng phải
+    ctx.moveTo(6.5, -8.5);
+    ctx.lineTo(10.5, -17.5);
+    ctx.moveTo(8.5, -13.5);
+    ctx.lineTo(13.5, -15.2);
+    ctx.moveTo(9, -15);
+    ctx.lineTo(6.5, -18.5);
+    ctx.stroke();
+    // Chuông vàng mini treo trên sừng
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath();
+    ctx.arc(-10.5, -17.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(10.5, -17.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.fillStyle = coatColor;
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 1.6;

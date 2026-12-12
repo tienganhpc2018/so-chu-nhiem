@@ -77,6 +77,7 @@ export default function ChristmasRaceCanvas({
             state: sim.state,
             introSecondsLeft: sim.introSecondsLeft,
             ranking: sim.getLiveRanking(),
+            giftHuntLeaders: sim.getGiftHuntLeaders ? sim.getGiftHuntLeaders() : [],
           });
         }
 
@@ -108,6 +109,47 @@ export default function ChristmasRaceCanvas({
             isPulling: sim.winnerBoarded && sim.sleighVelocity > 10,
             isCelebrating: sim.state === 'WINNER_REVEAL',
             isNight: p.theme === 'night',
+          });
+        }
+
+        // 2.5. Hộp quà nhỏ rải rác trên đường tuyết (Chế độ Săn Quà Đường Đua)
+        if (sim.giftHuntEnabled && sim.trackGifts?.length > 0) {
+          sim.trackGifts.forEach((g) => {
+            if (g.collected) return;
+            const gx = g.x - sim.cameraX;
+            if (gx < -40 || gx > w + 40) return;
+            const gy = trackTopY + 30 + g.laneNorm * laneSpan;
+            const bob = Math.sin(sim.time * 4.5 + g.bobPhase) * 3.5;
+
+            ctx.save();
+            ctx.translate(gx, gy - 8 + bob);
+            // Quầng sáng vàng nổi bật trên tuyết
+            const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+            halo.addColorStop(0, 'rgba(255, 209, 102, 0.75)');
+            halo.addColorStop(1, 'rgba(255, 209, 102, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, 18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Hộp quà nhỏ + nơ
+            ctx.fillStyle = g.color;
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(-8, -8, 16, 15, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = g.ribbon;
+            ctx.fillRect(-2, -8, 4, 15);
+            ctx.fillRect(-8, -2, 16, 3.5);
+            // Nơ trên đỉnh
+            ctx.beginPath();
+            ctx.arc(-3, -9.5, 2.5, 0, Math.PI * 2);
+            ctx.arc(3, -9.5, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           });
         }
 
@@ -144,6 +186,7 @@ export default function ChristmasRaceCanvas({
             scale: item.runner.scale * (h < 500 ? 0.85 : 1.0),
             showNumber: p.showNumbers !== false,
             isHighlight: isRevealHighlight,
+            showAccessories: p.funAccessoriesEnabled !== false,
           });
 
           if (p.showNames !== false) {
@@ -164,6 +207,26 @@ export default function ChristmasRaceCanvas({
           drawSantaNameTags(ctx, nameTags, {
             showRanks: p.showRanks !== false && sim.state !== 'READY',
           });
+        }
+
+        // 4.5. Chữ thưởng nổi lên khi nhặt được quà trên đường đua (+1 🎁 / +2 ⭐)
+        if (sim.floatingPopups?.length > 0) {
+          ctx.save();
+          ctx.font = '900 13px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          sim.floatingPopups.forEach((fp) => {
+            const fx = fp.x - sim.cameraX;
+            if (fx < -80 || fx > w + 80) return;
+            const fy = trackTopY + 30 + fp.laneNorm * laneSpan + fp.offsetY;
+            ctx.globalAlpha = Math.max(0, Math.min(1, fp.alpha));
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 3.5;
+            ctx.strokeText(fp.text, fx, fy);
+            ctx.fillStyle = fp.color || '#FFD166';
+            ctx.fillText(fp.text, fx, fy);
+          });
+          ctx.restore();
         }
 
         // 5. Lớp tiền cảnh + Tuyết + Pháo giấy

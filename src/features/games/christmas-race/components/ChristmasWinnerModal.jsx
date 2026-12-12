@@ -20,6 +20,9 @@ export default function ChristmasWinnerModal({
   isOpen,
   onHideCard,
   winners = [],
+  giftHuntLeaders = [],
+  giftHunterAwarded = false,
+  onAwardGiftHunter,
   mode = 'random_picker',
   showAvatar = true,
   awardedThisRound = false,
@@ -143,6 +146,37 @@ export default function ChristmasWinnerModal({
           {claimedGift && (
             <div className="mt-3 px-4 py-2.5 rounded-xl bg-emerald-500/25 border border-emerald-300/60 text-center text-xs font-black text-emerald-100">
               🎁 Phần quà đã nhận: {claimedGift.icon} {claimedGift.title}
+            </div>
+          )}
+
+          {/* Vinh danh Vua Săn Quà Đường Đua (nếu có nhân vật nhặt được quà phụ) */}
+          {giftHuntLeaders.length > 0 && (
+            <div className="mt-3 px-3.5 py-2.5 rounded-2xl bg-amber-400/15 border border-amber-300/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-black text-amber-300">🎁 Săn Quà Đường Đua:</span>
+                {giftHuntLeaders.map((h, i) => (
+                  <span
+                    key={h.id}
+                    className="px-2 py-0.5 rounded-lg bg-slate-950/50 border border-white/15 font-bold text-white"
+                  >
+                    {i === 0 ? '👑' : `#${i + 1}`} {h.shortName} (+{h.bonusPoints}đ)
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={giftHunterAwarded}
+                onClick={() => onAwardGiftHunter?.(giftHuntLeaders[0])}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition ${
+                  giftHunterAwarded
+                    ? 'bg-emerald-500/30 text-emerald-200 cursor-default'
+                    : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                }`}
+              >
+                {giftHunterAwarded
+                  ? '✓ Đã thưởng Vua Săn Quà'
+                  : `+1 Sao cho ${giftHuntLeaders[0].shortName}`}
+              </button>
             </div>
           )}
         </div>

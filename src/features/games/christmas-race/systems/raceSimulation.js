@@ -79,6 +79,7 @@ export class ChristmasRaceSimulation {
     durationSeconds = 10,
     mode = 'random_picker',
     showIntro321 = true,
+    giftHuntEnabled = true,
     nowFn,
     callbacks = {},
   }) {
@@ -87,6 +88,7 @@ export class ChristmasRaceSimulation {
     this.mode = mode;
     this.durationSeconds = Math.max(1, Math.min(3600, Math.round(durationSeconds || 10)));
     this.showIntro321 = showIntro321;
+    this.giftHuntEnabled = Boolean(giftHuntEnabled);
     this.callbacks = callbacks;
 
     this.countdown = new CountdownEngine(this.durationSeconds, nowFn);
@@ -115,10 +117,12 @@ export class ChristmasRaceSimulation {
     this.cameraZoom = 1.0;
     this.targetCameraZoom = 1.0;
 
-    // Snow puffs dưới chân + sparkles trên xe tuần lộc
+    // Snow puffs dưới chân + sparkles trên xe tuần lộc + Săn quà đường đua
     this.snowPuffs = [];
     this.sparkles = [];
     this.confetti = [];
+    this.trackGifts = [];
+    this.floatingPopups = [];
 
     // Khởi tạo các nhân vật Ông Già Noel theo đúng thứ tự kết quả đã khóa
     const list = outcome.orderedParticipants || [];
@@ -160,6 +164,9 @@ export class ChristmasRaceSimulation {
         stridePhase: (seed * 3.1) % (Math.PI * 2),
         animState: 'idle', // 'idle' | 'ready' | 'run' | 'sprint' | 'jump' | 'celebrate' | 'wave' | 'sleigh'
         jumpOffsetY: 0,
+        giftJumpTimer: 0,
+        bonusGifts: 0,
+        bonusPoints: 0,
         scale: (total > 40 ? 0.68 : total > 20 ? 0.78 : 0.92) + laneNorm * 0.14,
         teamColor: teamMeta?.color || null,
         hatTrim: teamMeta?.hatTrim || null,
@@ -170,6 +177,33 @@ export class ChristmasRaceSimulation {
 
     this.leadRunner = this.runners[0] || null;
     this.lastClockSnap = this.countdown.tick();
+
+    // Rải hộp quà Săn Quà Trên Đường Đua (chỉ thưởng điểm phụ, KHÔNG làm đổi người về đích)
+    if (this.giftHuntEnabled && total > 0) {
+      this._spawnTrackGifts(laneCount);
+    }
+  }
+
+  _spawnTrackGifts(laneCount) {
+    const count = Math.max(8, Math.min(26, Math.round(this.trackLength / 260)));
+    const colors = ['#D62839', '#146B3A', '#2563EB', '#D97706', '#E11D48', '#0D9488'];
+    this.trackGifts = Array.from({ length: count }, (_, idx) => {
+      const frac = 0.12 + ((idx + 0.35) / count) * 0.8;
+      const laneIdx = (idx * 3 + 1) % Math.max(1, laneCount);
+      const laneNorm = laneCount > 1 ? laneIdx / (laneCount - 1) : 0.5;
+      const isStar = idx % 4 === 0;
+      return {
+        id: `t-gift-${idx}`,
+        x: this.startX + this.trackLength * frac,
+        laneNorm,
+        points: isStar ? 2 : 1,
+        label: isStar ? '+2 ⭐' : '+1 🎁',
+        color: colors[idx % colors.length],
+        ribbon: isStar ? '#FFD166' : '#F8FCFF',
+        collected: false,
+        bobPhase: idx * 0.9,
+      };
+    });
   }
 
   _setState(next) {
@@ -271,7 +305,51 @@ export class ChristmasRaceSimulation {
       r.x = Math.max(prevX, nextX);
       const dx = r.x - prevX;
       r.stridePhase += Math.max(dt * 8.5, dx * 0.085);
-      r.animState = progress >= 0.7 ? 'sprint' : 'run';
+
+      // Hiệu ứng nhảy bật lên vui sướng khi nhặt quà trên đường chạy
+      if (r.giftJumpTimer > 0) {
+        r.giftJumpTimer = Math.max(0, r.giftJumpTimer - dt);
+        const jp = 1 - r.giftJumpTimer / 0.42;
+        r.jumpOffsetY = -Math.sin(Math.min(1, jp) * Math.PI) * 32;
+        r.animState = 'jump';
+      } else {
+        r.jumpOffsetY = 0;
+        r.animState = progress >= 0.7 ? 'sprint' : 'run';
+      }
+
+      // Kiểm tra chạm hộp quà Săn Quà Đường Đua (chỉ cộng thưởng phụ, không đổi quỹ đạo x)
+      if (this.giftHuntEnabled && this.trackGifts.length > 0) {
+        for (let gi = 0; gi < this.trackGifts.length; gi++) {
+          const g = this.trackGifts[gi];
+          if (g.collected) continue;
+          if (Math.abs(r.x - g.x) < 28 && Math.abs(r.laneNorm - g.laneNorm) < 0.16) {
+            g.collected = true;
+            r.bonusGifts += 1;
+            r.bonusPoints += g.points;
+            r.giftJumpTimer = 0.42;
+            this.floatingPopups.push({
+              x: g.x,
+              laneNorm: g.laneNorm,
+              offsetY: -34,
+              text: `${r.shortName} ${g.label}`,
+              color: g.points >= 2 ? '#FFD166' : '#34D399',
+              alpha: 1,
+            });
+            for (let sp = 0; sp < 6; sp++) {
+              this.sparkles.push({
+                x: g.x,
+                y: 440 + g.laneNorm * 140,
+                vx: (Math.random() - 0.5) * 90,
+                vy: -30 - Math.random() * 60,
+                size: 2.5 + Math.random() * 2.5,
+                color: sp % 2 === 0 ? '#FFD166' : '#FFFFFF',
+                alpha: 1,
+              });
+            }
+            this.callbacks.onGiftPickup?.(r, g);
+          }
+        }
+      }
 
       if (r.x > maxX) maxX = r.x;
 
@@ -303,6 +381,8 @@ export class ChristmasRaceSimulation {
       seatIndex: r.numberLabel,
       numberLabel: r.numberLabel,
       isTeam: Boolean(r.isTeam),
+      bonusGifts: r.bonusGifts || 0,
+      bonusPoints: r.bonusPoints || 0,
       rank: idx + 1,
       isWinner: r.isWinner,
       teamColor: r.teamColor,
@@ -311,6 +391,22 @@ export class ChristmasRaceSimulation {
         Math.min(100, Math.round(((r.x - this.startX) / this.trackLength) * 100))
       ),
     }));
+  }
+
+  getGiftHuntLeaders() {
+    return [...this.runners]
+      .filter((r) => (r.bonusPoints || 0) > 0)
+      .sort((a, b) => b.bonusPoints - a.bonusPoints || b.bonusGifts - a.bonusGifts || a.rankFinal - b.rankFinal)
+      .slice(0, 3)
+      .map((r) => ({
+        id: r.id,
+        full_name: r.full_name,
+        shortName: r.shortName,
+        bonusGifts: r.bonusGifts,
+        bonusPoints: r.bonusPoints,
+        isTeam: Boolean(r.isTeam),
+        members: r.members || [],
+      }));
   }
 
   getSnapshot() {
@@ -473,6 +569,13 @@ export class ChristmasRaceSimulation {
       sp.y += sp.vy * dt;
       sp.alpha -= dt * 1.1;
       if (sp.alpha <= 0) this.sparkles.splice(i, 1);
+    }
+
+    for (let i = this.floatingPopups.length - 1; i >= 0; i--) {
+      const fp = this.floatingPopups[i];
+      fp.offsetY -= 42 * dt;
+      fp.alpha -= 0.72 * dt;
+      if (fp.alpha <= 0) this.floatingPopups.splice(i, 1);
     }
 
     this.confetti.forEach((c) => {
