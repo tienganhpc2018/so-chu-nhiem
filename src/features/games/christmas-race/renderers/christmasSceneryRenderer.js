@@ -1,7 +1,61 @@
-// 6-Layer Christmas Parallax Scenery Renderer + Adaptive Snow Particle Pool
-// Hỗ trợ trọn vẹn 2 chủ đề:
-//   - THEME 01: CHRISTMAS DAY (Trời xanh, nắng ấm, núi tuyết, rừng thông, làng gỗ, người tuyết, cây kẹo)
-//   - THEME 02: CHRISTMAS NIGHT (Trời xanh đậm, trăng sao, cực quang, cây thông có đèn, nhà gỗ phát sáng, đèn đường)
+// 6-Layer Christmas Parallax Scenery Renderer + 4K 2D Digital Painting Background Loader
+// Hỗ trợ trọn vẹn 2 chủ đề với bộ tranh 2D Digital Painting sắc nét + dự phòng vector 6 lớp:
+//   - THEME 01: CHRISTMAS DAY (/games/christmas-race/backgrounds/day-bg.jpg)
+//   - THEME 02: CHRISTMAS NIGHT (/games/christmas-race/backgrounds/night-bg.jpg)
+
+const bgImageCache = {
+  day: { img: null, loaded: false, requested: false },
+  night: { img: null, loaded: false, requested: false },
+};
+
+const BG_PATHS = {
+  day: '/games/christmas-race/backgrounds/day-bg.jpg',
+  night: '/games/christmas-race/backgrounds/night-bg.jpg',
+};
+
+function getThemePaintingImage(themeKey = 'day') {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return null;
+  const key = themeKey === 'night' ? 'night' : 'day';
+  const entry = bgImageCache[key];
+  if (!entry.requested) {
+    entry.requested = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      entry.loaded = true;
+    };
+    img.src = BG_PATHS[key];
+    entry.img = img;
+  }
+  return entry.loaded && entry.img && entry.img.naturalWidth > 0 ? entry.img : null;
+}
+
+/**
+ * Vẽ tranh 2D Digital Painting cuộn mượt liền mạch bằng kỹ thuật lặp gương đối xứng (mirrored seamless parallax)
+ * đảm bảo không bao giờ lộ đường nối ngay cả với cuộc đua dài 300 giây!
+ */
+function drawMirroredPaintingBackdrop(ctx, img, w, h, cameraX, parallax = 0.36) {
+  const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const drawH = h;
+  const drawW = Math.max(w, Math.round(drawH * aspect));
+  const scrollX = cameraX * parallax;
+  const startTile = Math.floor(scrollX / drawW) - 1;
+  const endTile = Math.ceil((scrollX + w) / drawW) + 1;
+
+  for (let tile = startTile; tile <= endTile; tile++) {
+    const screenX = Math.floor(tile * drawW - scrollX);
+    const isMirrored = Math.abs(tile) % 2 === 1;
+    ctx.save();
+    if (isMirrored) {
+      ctx.translate(screenX + drawW, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, drawW + 1, drawH);
+    } else {
+      ctx.drawImage(img, screenX, 0, drawW + 1, drawH);
+    }
+    ctx.restore();
+  }
+}
 
 export function createSnowPool(count = 110, width = 1280, height = 720) {
   return Array.from({ length: count }, (_, i) => ({
@@ -247,9 +301,53 @@ export function renderChristmasBackground(ctx, w, h, cameraX, time, opts = {}) {
     finishX = 2400,
   } = opts;
   const isNight = theme === 'night';
-  const trackTopY = h * 0.56;
+  const trackTopY = h * 0.62;
   const trackBottomY = h * 0.94;
 
+  // Ưu tiên vẽ bộ tranh minh họa 2D Digital Painting 4K (Ban ngày / Đêm Giáng sinh)
+  const painting = getThemePaintingImage(theme);
+  if (painting) {
+    drawMirroredPaintingBackdrop(ctx, painting, w, h, cameraX, 0.36);
+
+    // Lớp phủ mờ nhẹ mặt đường tuyết để thẻ tên và nhân vật nổi bật rõ nét trên TV lớp học
+    const sheen = ctx.createLinearGradient(0, trackTopY - 12, 0, h);
+    if (isNight) {
+      sheen.addColorStop(0, 'rgba(226, 232, 240, 0.05)');
+      sheen.addColorStop(0.22, 'rgba(226, 232, 240, 0.22)');
+      sheen.addColorStop(1, 'rgba(148, 163, 184, 0.28)');
+    } else {
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+      sheen.addColorStop(0.22, 'rgba(255, 255, 255, 0.24)');
+      sheen.addColorStop(1, 'rgba(219, 234, 254, 0.26)');
+    }
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, trackTopY - 12, w, h - trackTopY + 12);
+
+    // Đường kẻ nhẹ đánh dấu làn đường chạy
+    ctx.strokeStyle = isNight ? 'rgba(255, 255, 255, 0.26)' : 'rgba(59, 130, 246, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, trackTopY + 2);
+    ctx.lineTo(w, trackTopY + 2);
+    ctx.stroke();
+
+    // Vạch xuất phát caro đen trắng (Start Line)
+    const startScreenX = startX - cameraX;
+    if (startScreenX > -60 && startScreenX < w + 60) {
+      drawCheckerLine(ctx, startScreenX + 26, trackTopY + 6, trackBottomY - trackTopY - 8, 'START');
+    }
+
+    // Vạch đích caro đen trắng + Cổng Kẹo Gậy Giáng Sinh (Finish Line)
+    const finishScreenX = finishX - cameraX;
+    if (finishScreenX > -120 && finishScreenX < w + 120) {
+      drawCheckerLine(ctx, finishScreenX, trackTopY + 6, trackBottomY - trackTopY - 8, 'FINISH');
+      drawCandyCane(ctx, finishScreenX - 6, trackTopY + 10, 1.35);
+      drawCandyCane(ctx, finishScreenX - 6, trackBottomY - 6, 1.25);
+    }
+    return;
+  }
+
+  // ===== DỰ PHÒNG VECTOR 6 LỚP KHI ẢNH ĐANG TẢI =====
   // ===== LAYER 1: SKY (0.05x) =====
   const skyGrad = ctx.createLinearGradient(0, 0, 0, trackTopY);
   if (isNight) {

@@ -3,7 +3,14 @@
 
 const CUSTOM_XMAS_QUESTIONS_KEY = 'christmas_race_custom_questions_v1';
 
-export const ENGLISH_GRADES = ['Tất cả', 'English 6', 'English 7', 'English 8', 'English 9'];
+export const ENGLISH_GRADES = [
+  'Tất cả',
+  '⭐ Câu hỏi của Thầy',
+  'English 6',
+  'English 7',
+  'English 8',
+  'English 9',
+];
 export const ENGLISH_SKILLS = ['Tất cả', 'Grammar', 'Vocabulary', 'Pronunciation', 'Communication', 'Reading'];
 export const QUESTION_TYPES = ['Tất cả', 'Multiple Choice', 'True/False', 'Fill in the blanks'];
 
@@ -203,9 +210,10 @@ export const ENGLISH_QUESTION_BANK = [
   },
 ];
 
-export function loadCustomChristmasQuestions() {
+export function loadCustomChristmasQuestions(classId = 'default') {
   try {
-    const raw = localStorage.getItem(CUSTOM_XMAS_QUESTIONS_KEY);
+    const key = `${CUSTOM_XMAS_QUESTIONS_KEY}_${classId || 'default'}`;
+    const raw = localStorage.getItem(key) || localStorage.getItem(CUSTOM_XMAS_QUESTIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -214,8 +222,57 @@ export function loadCustomChristmasQuestions() {
   }
 }
 
-export function saveCustomChristmasQuestions(list) {
+export function saveCustomChristmasQuestions(list, classId = 'default') {
   try {
-    localStorage.setItem(CUSTOM_XMAS_QUESTIONS_KEY, JSON.stringify(list));
+    const key = `${CUSTOM_XMAS_QUESTIONS_KEY}_${classId || 'default'}`;
+    localStorage.setItem(key, JSON.stringify(list));
   } catch (e) {}
+}
+
+/**
+ * Phân tích nhanh văn bản Thầy dán từ Word / Excel theo định dạng:
+ *   Câu hỏi | Đáp án A | Đáp án B | Đáp án C | Đáp án D | A (hoặc B/C/D/1/2/3/4) | Giải thích (tùy chọn)
+ */
+export function parseQuickTeacherQuestions(rawText = '') {
+  const lines = String(rawText)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const created = [];
+  lines.forEach((line, idx) => {
+    const sep = line.includes('|') ? '|' : '\t';
+    const parts = line.split(sep).map((p) => p.trim());
+    if (parts.length < 2) return;
+    const question = parts[0];
+    if (!question) return;
+
+    const options = parts.slice(1, 5).filter(Boolean);
+    let correctIndex = 0;
+    const ansRaw = (parts[5] || 'A').toUpperCase();
+    if (['A', 'B', 'C', 'D'].includes(ansRaw)) {
+      correctIndex = ['A', 'B', 'C', 'D'].indexOf(ansRaw);
+    } else if (/^[1-4]$/.test(ansRaw)) {
+      correctIndex = Number(ansRaw) - 1;
+    }
+    if (options.length > 0 && correctIndex >= options.length) {
+      correctIndex = 0;
+    }
+
+    created.push({
+      id: `teacher-q-${Date.now()}-${idx}`,
+      grade: '⭐ Câu hỏi của Thầy',
+      unit: 'Câu hỏi ôn tập của Thầy',
+      skill: 'Grammar',
+      type: options.length >= 2 ? 'Multiple Choice' : 'Short Answer',
+      level: 'Ôn tập lớp',
+      question,
+      options,
+      correctIndex,
+      explanation: parts[6] || '',
+      isTeacherCustom: true,
+    });
+  });
+
+  return created;
 }

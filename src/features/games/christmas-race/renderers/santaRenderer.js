@@ -4,24 +4,30 @@
 
 const OUTLINE = '#1E293B';
 
-function drawBootedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false) {
+function drawBootedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false, isFemale = false) {
   const thighLen = 8.5;
   const shinLen = 8.5;
   ctx.save();
   ctx.translate(hipX, hipY);
   ctx.rotate(thighAngle);
 
-  // Đùi quần đỏ Santa
+  // Nam: quần đỏ Santa | Nữ: tất trắng dài dễ thương
   ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = 6.2;
+  ctx.lineWidth = isFemale ? 5.2 : 6.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(0, thighLen);
   ctx.stroke();
 
-  ctx.strokeStyle = isBack ? '#991B1B' : '#D62839';
-  ctx.lineWidth = 4.2;
+  ctx.strokeStyle = isFemale
+    ? isBack
+      ? '#E2E8F0'
+      : '#F8FCFF'
+    : isBack
+    ? '#991B1B'
+    : '#D62839';
+  ctx.lineWidth = isFemale ? 3.5 : 4.2;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(0, thighLen);
@@ -30,16 +36,22 @@ function drawBootedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false) {
   ctx.translate(0, thighLen);
   ctx.rotate(kneeBend);
 
-  // Ống chân viền trắng + ủng đen
+  // Ống chân viền trắng + ủng (Nam: ủng đen | Nữ: bốt đỏ rượu viền lông trắng)
   ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = 5.6;
+  ctx.lineWidth = isFemale ? 5.0 : 5.6;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(0, shinLen);
   ctx.stroke();
 
-  ctx.strokeStyle = isBack ? '#0F172A' : '#1E293B';
-  ctx.lineWidth = 3.8;
+  ctx.strokeStyle = isFemale
+    ? isBack
+      ? '#9F1239'
+      : '#E11D48'
+    : isBack
+    ? '#0F172A'
+    : '#1E293B';
+  ctx.lineWidth = 3.6;
   ctx.beginPath();
   ctx.moveTo(0, 2);
   ctx.lineTo(0, shinLen);
@@ -49,12 +61,12 @@ function drawBootedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false) {
   ctx.fillStyle = '#F8FCFF';
   ctx.fillRect(-3, -0.5, 6, 2.6);
 
-  // Bàn chân ủng đen
-  ctx.fillStyle = '#0F172A';
+  // Bàn chân ủng
+  ctx.fillStyle = isFemale ? '#BE123C' : '#0F172A';
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.ellipse(2.5, shinLen + 1, 5.2, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(2.5, shinLen + 1, 5.0, 2.7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
@@ -126,9 +138,10 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   const state = runner.animState || 'idle';
   const phase = runner.stridePhase || 0;
   const seed = runner.seed || 1;
-  const coatColor = runner.teamColor || '#D62839';
+  const isFemale = !runner.isTeam && runner.normalizedGender === 'female';
+  const coatColor = runner.teamColor || (isFemale ? '#E11D48' : '#D62839');
   const hatTrim = runner.hatTrim || '#F8FCFF';
-  const sackColor = runner.sackColor || '#B45309';
+  const sackColor = runner.sackColor || (isFemale ? '#CA8A04' : '#B45309');
 
   const isRunning = state === 'run' || state === 'sprint';
   const speedAmp = state === 'sprint' ? 1.22 : state === 'run' ? 1.0 : 0;
@@ -217,7 +230,7 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   }
 
   // 2. Chân sau & Tay sau
-  drawBootedLeg(ctx, -2.5, hipY, rightThigh, rightKnee, true);
+  drawBootedLeg(ctx, -2.5, hipY, rightThigh, rightKnee, true, isFemale);
   drawGlovedArm(ctx, 2.5, hipY - 12, backArm, backElbow, coatColor, true);
 
   // 3. Thân + Túi quà + Đầu nghiêng theo nhịp chạy
@@ -271,34 +284,91 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   }
   ctx.restore();
 
-  // 3b. Áo choàng Ông Già Noel tròn đáng yêu + viền lông trắng + thắt lưng đen khóa vàng
-  ctx.fillStyle = coatColor;
-  ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.roundRect(-10.5, -18, 21, 19, 8);
-  ctx.fill();
-  ctx.stroke();
+  // 3b. Trang phục Noel: Nam mặc áo choàng Santa | Nữ mặc váy Noel xòe chữ A viền lông trắng
+  if (isFemale) {
+    // Váy xòe chữ A duyên dáng
+    ctx.fillStyle = coatColor;
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-8.5, -18);
+    ctx.lineTo(8.5, -18);
+    ctx.lineTo(13.5, 2);
+    ctx.quadraticCurveTo(0, 5.5, -13.5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-  // Dải lông trắng dọc giữa áo & gấu áo
-  ctx.fillStyle = '#F8FCFF';
-  ctx.fillRect(-2, -17, 4, 17);
-  ctx.beginPath();
-  ctx.roundRect(-11, -2.5, 22, 4.2, 2);
-  ctx.fill();
+    // Cổ áo lông trắng & viền gấu váy bông xù
+    ctx.fillStyle = '#F8FCFF';
+    ctx.beginPath();
+    ctx.roundRect(-8.5, -18, 17, 3.8, 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(-14, 0, 28, 4.4, 2.5);
+    ctx.fill();
 
-  // Thắt lưng đen & khóa vàng rực rỡ
-  ctx.fillStyle = '#0F172A';
-  ctx.fillRect(-10.5, -7.5, 21, 3.6);
-  ctx.fillStyle = '#FFD166';
-  ctx.strokeStyle = '#92400E';
-  ctx.lineWidth = 1;
-  ctx.fillRect(-3.4, -8.2, 6.8, 5);
-  ctx.strokeRect(-3.4, -8.2, 6.8, 5);
+    // Ruy băng thắt eo vàng/xanh + nơ xinh phía trước
+    ctx.fillStyle = '#146B3A';
+    ctx.fillRect(-9.8, -8.2, 19.6, 3.2);
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath();
+    ctx.arc(1.5, -6.6, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = coatColor;
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-10.5, -18, 21, 19, 8);
+    ctx.fill();
+    ctx.stroke();
 
-  // 3c. Đầu tròn Chibi + má hồng + râu trắng bồng bềnh + mũ đỏ quả bông nảy
+    // Dải lông trắng dọc giữa áo & gấu áo
+    ctx.fillStyle = '#F8FCFF';
+    ctx.fillRect(-2, -17, 4, 17);
+    ctx.beginPath();
+    ctx.roundRect(-11, -2.5, 22, 4.2, 2);
+    ctx.fill();
+
+    // Thắt lưng đen & khóa vàng rực rỡ
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(-10.5, -7.5, 21, 3.6);
+    ctx.fillStyle = '#FFD166';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-3.4, -8.2, 6.8, 5);
+    ctx.strokeRect(-3.4, -8.2, 6.8, 5);
+  }
+
+  // 3c. Đầu tròn Chibi: Nam có râu trắng Santa | Nữ có 2 bím tóc tết nơ đỏ + mái + lông mi cong
   ctx.save();
   ctx.translate(0, -24);
+
+  const hairSwing = isRunning ? Math.sin(phase - 0.5) * 2.2 : Math.sin(time * 3 + seed) * 0.7;
+
+  // Tóc dài / 2 bím tóc sau đầu dành riêng cho HS Nữ
+  if (isFemale) {
+    ctx.fillStyle = '#3B2314';
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.4;
+    // Bím tóc trái bay nhẹ theo gió
+    ctx.beginPath();
+    ctx.ellipse(-11.5 - hairSwing * 0.4, 2.5, 4.3, 6.8, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Bím tóc sau phải
+    ctx.beginPath();
+    ctx.ellipse(-8.5 - hairSwing * 0.3, 8.2, 3.6, 5.2, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Nơ vàng/đỏ buộc bím tóc
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath();
+    ctx.arc(-10.5 - hairSwing * 0.35, -1.5, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   // Khuôn mặt tròn
   ctx.fillStyle = '#FFE0BD';
@@ -309,31 +379,50 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   ctx.fill();
   ctx.stroke();
 
-  // Râu trắng bồng bềnh chuyển động nhẹ
-  const beardWobble = isRunning ? Math.sin(phase * 1.2) * 1.1 : Math.sin(time * 3 + seed) * 0.4;
-  ctx.fillStyle = '#F8FCFF';
-  ctx.strokeStyle = '#CBD5E1';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(-5, 6.5, 5.2, 0, Math.PI * 2);
-  ctx.arc(5, 6.5, 5.2, 0, Math.PI * 2);
-  ctx.arc(0, 9.2 + beardWobble, 6.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  if (isFemale) {
+    // Tóc mái ngang uốn mềm của Cô Bé Noel
+    ctx.fillStyle = '#3B2314';
+    ctx.beginPath();
+    ctx.arc(0, -2.5, 11.1, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.quadraticCurveTo(4, -5.5, 0, -4);
+    ctx.quadraticCurveTo(-5, -5.5, -10.8, -3.2);
+    ctx.closePath();
+    ctx.fill();
 
-  // Má hồng & mũi đỏ tròn dễ thương
-  ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+    // Nụ cười tươi xinh xắn (không râu!)
+    ctx.strokeStyle = '#BE123C';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(2.5, 4.2, 3.1, 0.12 * Math.PI, 0.88 * Math.PI);
+    ctx.stroke();
+  } else {
+    // Râu trắng bồng bềnh chuyển động nhẹ của Ông Già Noel Nam
+    const beardWobble = isRunning ? Math.sin(phase * 1.2) * 1.1 : Math.sin(time * 3 + seed) * 0.4;
+    ctx.fillStyle = '#F8FCFF';
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(-5, 6.5, 5.2, 0, Math.PI * 2);
+    ctx.arc(5, 6.5, 5.2, 0, Math.PI * 2);
+    ctx.arc(0, 9.2 + beardWobble, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mũi đỏ tròn dễ thương đặc trưng của Santa Nam
+    ctx.fillStyle = '#F43F5E';
+    ctx.beginPath();
+    ctx.arc(3.5, 1.2, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Má hồng hây hây
+  ctx.fillStyle = isFemale ? 'rgba(244, 63, 94, 0.55)' : 'rgba(244, 63, 94, 0.45)';
   ctx.beginPath();
-  ctx.arc(-4.2, 2.2, 2.2, 0, Math.PI * 2);
-  ctx.arc(6.6, 2.2, 2.2, 0, Math.PI * 2);
+  ctx.arc(-4.2, 2.4, 2.3, 0, Math.PI * 2);
+  ctx.arc(6.6, 2.4, 2.3, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#F43F5E';
-  ctx.beginPath();
-  ctx.arc(3.5, 1.2, 2.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Đôi mắt vui vẻ (chớp mắt tự nhiên hoặc mắt cười ^ ^ khi chiến thắng)
+  // Đôi mắt vui vẻ (Nữ có thêm nét lông mi cong duyên dáng)
   const isBlink = Math.sin(time * 2.1 + seed * 3) > 0.965;
   ctx.strokeStyle = '#0F172A';
   ctx.fillStyle = '#0F172A';
@@ -347,17 +436,27 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.arc(-1.2, -1.5, 1.8, 0, Math.PI * 2);
-    ctx.arc(5.4, -1.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(-1.2, -1.3, 1.9, 0, Math.PI * 2);
+    ctx.arc(5.4, -1.3, 1.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-0.6, -2.1, 0.7, 0, Math.PI * 2);
-    ctx.arc(6.0, -2.1, 0.7, 0, Math.PI * 2);
+    ctx.arc(-0.6, -2.0, 0.75, 0, Math.PI * 2);
+    ctx.arc(6.0, -2.0, 0.75, 0, Math.PI * 2);
     ctx.fill();
+    if (isFemale) {
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-2.8, -2.7);
+      ctx.lineTo(-4.1, -3.7);
+      ctx.moveTo(6.9, -2.7);
+      ctx.lineTo(8.3, -3.7);
+      ctx.stroke();
+    }
   }
 
-  // Mũ đỏ Ông Già Noel + quả bông nảy theo chuyển động chạy
+  // Mũ đỏ Noel + quả bông nảy theo chuyển động chạy
   const pomBounce = isRunning ? Math.sin(phase - 0.7) * 3.5 : Math.sin(time * 3.5 + seed) * 1.2;
   ctx.fillStyle = coatColor;
   ctx.strokeStyle = OUTLINE;
@@ -379,8 +478,24 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   ctx.fill();
   ctx.stroke();
 
+  // Lá nhựa ruồi xanh + 2 quả mọng đỏ đính trên viền mũ cho HS Nữ
+  if (isFemale) {
+    ctx.fillStyle = '#16A34A';
+    ctx.beginPath();
+    ctx.ellipse(5.5, -6.5, 3.6, 1.8, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(8.8, -5.8, 3.2, 1.7, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(7.1, -6.1, 1.5, 0, Math.PI * 2);
+    ctx.arc(8.6, -7.2, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Quả bông trắng tròn ở chóp mũ
   ctx.fillStyle = '#F8FCFF';
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.arc(-13.5, -9.5 + pomBounce, 4.1, 0, Math.PI * 2);
   ctx.fill();
@@ -390,7 +505,7 @@ export function drawChibiSanta(ctx, runner, screenX, groundY, time, opts = {}) {
   ctx.restore(); // hết thân
 
   // 4. Chân trước & Tay trước
-  drawBootedLeg(ctx, 2.5, hipY, leftThigh, leftKnee, false);
+  drawBootedLeg(ctx, 2.5, hipY, leftThigh, leftKnee, false, isFemale);
   drawGlovedArm(ctx, -2.5, hipY - 12, frontArm, frontElbow, coatColor, false);
 
   ctx.restore();
@@ -532,9 +647,14 @@ export function drawSantaNameTags(ctx, items = [], opts = {}) {
     ctx.roundRect(rx + 1, ry + 2, box.w, box.h, 7);
     ctx.fill();
 
-    // Khung thẻ tên nền trắng viền tối (hoặc viền vàng nếu thắng)
-    ctx.fillStyle = box.isHighlight ? '#FFD166' : '#FFFFFF';
-    ctx.strokeStyle = box.teamColor || '#12355B';
+    // Khung thẻ tên nền trắng viền xanh đậm (Nam) / viền hồng Noel (Nữ) / vàng nổi bật khi thắng
+    ctx.fillStyle = box.isHighlight
+      ? '#FFD166'
+      : box.gender === 'female'
+      ? '#FFF1F2'
+      : '#FFFFFF';
+    ctx.strokeStyle =
+      box.teamColor || (box.gender === 'female' ? '#BE185D' : '#12355B');
     ctx.lineWidth = box.isHighlight ? 2.2 : 1.6;
     ctx.beginPath();
     ctx.roundRect(rx, ry, box.w, box.h, 7);
@@ -542,7 +662,11 @@ export function drawSantaNameTags(ctx, items = [], opts = {}) {
     ctx.stroke();
 
     // Mũi nhọn chỉ vào nhân vật
-    ctx.fillStyle = box.isHighlight ? '#FFD166' : '#FFFFFF';
+    ctx.fillStyle = box.isHighlight
+      ? '#FFD166'
+      : box.gender === 'female'
+      ? '#FFF1F2'
+      : '#FFFFFF';
     ctx.beginPath();
     ctx.moveTo(box.x - 4, ry + box.h - 0.5);
     ctx.lineTo(box.x, ry + box.h + 4.5);

@@ -115,6 +115,37 @@ export function generateRoundId() {
   return `xmas-${Date.now().toString(36)}-${rand}`;
 }
 
+const FEMALE_NAME_HINTS = new Set([
+  'thị', 'ngọc', 'thảo', 'linh', 'trâm', 'nhi', 'vy', 'chi', 'như', 'trúc',
+  'hằng', 'hương', 'phương', 'quỳnh', 'mai', 'lan', 'hoa', 'thủy', 'thuỷ',
+  'yến', 'ngân', 'my', 'quyên', 'trang', 'diễm', 'diệp', 'ánh', 'thư', 'tuyết',
+  'hiền', 'phụng', 'uyên', 'hân', 'nhã', 'châu', 'trinh', 'tiên', 'oanh',
+  'nguyệt', 'hà', 'nhung', 'dung', 'hạnh', 'hồng', 'loan', 'nga', 'nhàn',
+  'phượng', 'tâm', 'vân', 'xuân', 'thu', 'khuê', 'lệ', 'thúy', 'thuý', 'mi',
+]);
+
+/**
+ * Chuẩn hóa giới tính học sinh ('male' | 'female') từ dữ liệu lớp hoặc tên tiếng Việt
+ */
+export function detectStudentGender(student = {}) {
+  const raw = String(student.gender || student.sex || '').trim().toLowerCase();
+  if (raw === 'nữ' || raw === 'nu' || raw === 'female' || raw === 'f' || raw === 'girl') {
+    return 'female';
+  }
+  if (raw === 'nam' || raw === 'male' || raw === 'm' || raw === 'boy') {
+    return 'male';
+  }
+  const full = String(student.full_name || student.name || '').trim().toLowerCase();
+  const tokens = full.split(/\s+/).filter(Boolean);
+  if (tokens.includes('thị')) return 'female';
+  const last = tokens[tokens.length - 1] || '';
+  const middle = tokens.length >= 2 ? tokens[tokens.length - 2] : '';
+  if (FEMALE_NAME_HINTS.has(last) || (last === 'anh' && FEMALE_NAME_HINTS.has(middle))) {
+    return 'female';
+  }
+  return 'male';
+}
+
 /**
  * Tạo tên hiển thị ngắn thông minh có hỗ trợ đầy đủ dấu tiếng Việt.
  * Nếu trùng tên chính, tự ghép thêm tên đệm; nếu vẫn trùng thì thêm ký hiệu phân biệt.
@@ -126,11 +157,13 @@ export function normalizeParticipantsWithShortNames(students = []) {
     ).trim();
     const id = s.id != null ? s.id : `student-${idx + 1}`;
     const rawTeam = Number(s.team_group);
+    const normalizedGender = detectStudentGender({ ...s, full_name: rawName });
     return {
       ...s,
       id,
       full_name: rawName,
       name: rawName,
+      normalizedGender,
       seatIndex: idx + 1,
       team_group: rawTeam >= 1 && rawTeam <= 6 ? rawTeam : (idx % 4) + 1,
     };

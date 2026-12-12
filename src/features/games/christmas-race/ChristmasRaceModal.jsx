@@ -670,6 +670,8 @@ export default function ChristmasRaceModal({
           {prefs.mode === 'countdown_answer' && (
             <div className="shrink-0 z-30">
               <ChristmasQuestionPanel
+                classId={classKey}
+                className={currentClass?.name || ''}
                 activeQuestion={activeQuestion}
                 onSelectQuestion={setActiveQuestion}
                 raceState={raceState}

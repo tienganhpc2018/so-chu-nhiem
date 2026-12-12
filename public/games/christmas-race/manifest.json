@@ -2,40 +2,43 @@
   "gameId": "christmas_race",
   "title": "Cuộc Đua Ông Già Noel",
   "englishTitle": "Christmas Race",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "brand": "MR HAI – GAME CENTER",
   "resolution": { "width": 1920, "height": 1080, "aspectRatio": "16:9" },
-  "renderEngine": "HTML5 Canvas 2D Procedural Skeletal Vector + 6-Layer Parallax",
+  "renderEngine": "HTML5 Canvas 2D Digital Painting Seamless Parallax + Skeletal Boy/Girl Noel Animation",
   "assets": {
     "backgrounds": {
       "day": {
-        "mode": "procedural-canvas",
-        "layers": ["sky", "mountains", "forest", "christmas-village", "snow-track", "foreground-decorations"],
-        "customOverridePath": "/games/christmas-race/backgrounds/day/"
+        "mode": "2d-digital-painting",
+        "file": "/games/christmas-race/backgrounds/day-bg.jpg",
+        "fallback": "procedural-6-layer-parallax"
       },
       "night": {
-        "mode": "procedural-canvas",
-        "layers": ["night-sky-aurora", "mountains", "lit-forest", "glowing-village", "snow-track", "streetlamps-foreground"],
-        "customOverridePath": "/games/christmas-race/backgrounds/night/"
+        "mode": "2d-digital-painting",
+        "file": "/games/christmas-race/backgrounds/night-bg.jpg",
+        "fallback": "procedural-6-layer-parallax"
       }
     },
     "characters": {
-      "santa": {
+      "santaBoy": {
         "mode": "skeletal-2d-vector",
-        "animations": ["idle", "ready", "run", "sprint", "jump", "celebrate", "wave", "sleigh"],
-        "customSpriteAtlasPath": "/games/christmas-race/sprites/santa-atlas.png"
+        "traits": ["red-coat", "white-beard", "gold-belt", "black-boots", "pom-pom-hat"],
+        "animations": ["idle", "ready", "run", "sprint", "jump", "celebrate", "wave", "sleigh"]
+      },
+      "noelGirl": {
+        "mode": "skeletal-2d-vector",
+        "traits": ["flared-christmas-dress", "braided-pigtails-ribbon", "holly-berry-hat", "no-beard", "red-fur-boots"],
+        "animations": ["idle", "ready", "run", "sprint", "jump", "celebrate", "wave", "sleigh"]
       },
       "reindeerAndSleigh": {
         "mode": "skeletal-2d-vector",
-        "animations": ["blink", "tail-wag", "head-nod", "hoof-stomp", "gallop-pull", "celebrate"],
-        "customSpriteAtlasPath": "/games/christmas-race/sprites/sleigh-reindeer-atlas.png"
+        "animations": ["blink", "tail-wag", "head-nod", "hoof-stomp", "gallop-pull", "celebrate"]
       }
     },
     "audio": {
       "mode": "web-audio-api-synthesizer",
       "supportsCustomUpload": ["audio/mpeg", "audio/wav", "audio/ogg"],
-      "channels": ["music", "sfx", "voice"],
-      "customAudioPath": "/games/christmas-race/audio/"
+      "channels": ["music", "sfx", "voice"]
     }
   },
   "zeroExternal404Guaranteed": true

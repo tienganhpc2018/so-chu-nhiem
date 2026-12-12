@@ -80,9 +80,9 @@ export default function ChristmasRaceCanvas({
           });
         }
 
-        const trackTopY = h * 0.56;
+        const trackTopY = h * 0.62;
         const trackBottomY = h * 0.94;
-        const laneSpan = Math.max(40, trackBottomY - trackTopY - 48);
+        const laneSpan = Math.max(40, trackBottomY - trackTopY - 46);
 
         ctx.save();
         const zoom = p.reducedMotion ? 1.0 : sim.cameraZoom || 1.0;
@@ -154,6 +154,7 @@ export default function ChristmasRaceCanvas({
               rank: item.rank,
               isHighlight: isRevealHighlight,
               teamColor: item.runner.teamColor,
+              gender: item.runner.isTeam ? 'male' : item.runner.normalizedGender,
             });
           }
         });

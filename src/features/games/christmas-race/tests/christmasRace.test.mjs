@@ -9,11 +9,13 @@ import {
 } from '../../shared/countdownEngine.js';
 import {
   createFairRaceOutcome,
+  detectStudentGender,
   getEligibleParticipants,
   normalizeParticipantsWithShortNames,
 } from '../../shared/selectionEngine.js';
 import { ChristmasRaceSimulation } from '../systems/raceSimulation.js';
 import { buildHistoryCsv } from '../systems/christmasHistoryStore.js';
+import { parseQuickTeacherQuestions } from '../config/englishQuestionBank.js';
 
 let passed = 0;
 let failed = 0;
@@ -259,6 +261,22 @@ runTest('20 lượt chơi liên tiếp với Remove Winner gọi đủ 20/20 HS 
     removeWinner: true,
   });
   assert.equal(afterAll.length, 0);
+});
+
+// 10. Phân biệt giới tính Nam/Nữ chính xác & phân tích nhanh câu hỏi của Thầy
+runTest('Phân biệt HS Nam/Nữ (Ông Già Noel / Cô Bé Noel) & parse câu hỏi dán nhanh của Thầy', () => {
+  assert.equal(detectStudentGender({ full_name: 'Nguyễn Thị Bảo Ngọc' }), 'female');
+  assert.equal(detectStudentGender({ full_name: 'Trần Phương Thảo' }), 'female');
+  assert.equal(detectStudentGender({ full_name: 'Phạm Minh Khang' }), 'male');
+  assert.equal(detectStudentGender({ full_name: 'Lê Gia Huy', gender: 'Nữ' }), 'female');
+
+  const parsed = parseQuickTeacherQuestions(
+    'She ___ English well. | speak | speaks | speaking | spoke | B | Ngôi thứ 3 số ít\nWe ___ at home yesterday. | was | were | are | be | 2'
+  );
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].correctIndex, 1);
+  assert.equal(parsed[0].explanation, 'Ngôi thứ 3 số ít');
+  assert.equal(parsed[1].correctIndex, 1);
 });
 
 console.log(`\n=== KẾT QUẢ KIỂM THỬ CHRISTMAS RACE: ${passed} PASS / ${failed} FAIL ===`);

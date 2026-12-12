@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -9,54 +9,156 @@ import {
   Sparkles,
   ChevronRight,
   Award,
+  PlusCircle,
+  Trash2,
+  ClipboardPaste,
 } from 'lucide-react';
 import {
   ENGLISH_QUESTION_BANK,
   ENGLISH_GRADES,
   ENGLISH_SKILLS,
+  loadCustomChristmasQuestions,
+  saveCustomChristmasQuestions,
+  parseQuickTeacherQuestions,
 } from '../config/englishQuestionBank';
 import { christmasAudio } from '../systems/christmasAudioManager';
 
 /**
- * Bảng câu hỏi Tiếng Anh THCS (English 6–9 Global Success) cho Mode 02: Countdown & Answer
- * - Chiếm vùng trên (~36–42% chiều cao màn hình) để học sinh suy nghĩ đồng thời với cuộc đua
+ * Bảng câu hỏi Tiếng Anh THCS (English 6–9 Global Success) + Bộ câu hỏi riêng của Thầy theo từng lớp
  * - KHÔNG BAO GIỜ tự hiện đáp án khi đồng hồ về 0 — chỉ hiện khi Giáo viên bấm xác nhận!
- * - Chỉ hiển thị ngữ pháp / công thức / IPA / dịch nghĩa khi câu hỏi có dữ liệu thật.
+ * - Nút "➕ Thêm nhanh câu hỏi của Thầy": nhập nhanh 1 câu HOẶC dán hàng loạt từ Word/Excel và lưu theo lớp.
  */
 export default function ChristmasQuestionPanel({
+  classId = 'default',
+  className = '',
   activeQuestion,
   onSelectQuestion,
   raceState = 'READY',
   winners = [],
   prefs = {},
-  answerStatus = null, // null | 'correct' | 'wrong' | 'skipped'
+  answerStatus = null,
   onGradeAnswer,
 }) {
+  const [customQuestions, setCustomQuestions] = useState(() =>
+    loadCustomChristmasQuestions(classId)
+  );
   const [gradeFilter, setGradeFilter] = useState('Tất cả');
   const [skillFilter, setSkillFilter] = useState('Tất cả');
   const [selectedOption, setSelectedOption] = useState(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
 
+  // Form Thêm nhanh câu hỏi của Thầy
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addMode, setAddMode] = useState('single'); // 'single' | 'bulk'
+  const [qText, setQText] = useState('');
+  const [optA, setOptA] = useState('');
+  const [optB, setOptB] = useState('');
+  const [optC, setOptC] = useState('');
+  const [optD, setOptD] = useState('');
+  const [correctIdx, setCorrectIdx] = useState(0);
+  const [qExplain, setQExplain] = useState('');
+  const [bulkText, setBulkText] = useState('');
+  const [formNotice, setFormNotice] = useState('');
+
+  useEffect(() => {
+    setCustomQuestions(loadCustomChristmasQuestions(classId));
+  }, [classId]);
+
+  const allQuestions = useMemo(
+    () => [...customQuestions, ...ENGLISH_QUESTION_BANK],
+    [customQuestions]
+  );
+
   const filteredQuestions = useMemo(() => {
-    return ENGLISH_QUESTION_BANK.filter((q) => {
+    return allQuestions.filter((q) => {
       if (gradeFilter !== 'Tất cả' && q.grade !== gradeFilter) return false;
       if (skillFilter !== 'Tất cả' && q.skill !== skillFilter) return false;
       return true;
     });
-  }, [gradeFilter, skillFilter]);
+  }, [allQuestions, gradeFilter, skillFilter]);
 
-  const currentQuestion = activeQuestion || filteredQuestions[0] || ENGLISH_QUESTION_BANK[0];
+  const currentQuestion = activeQuestion || filteredQuestions[0] || allQuestions[0];
   const isFinished = raceState === 'FINISHED' || raceState === 'WINNER_REVEAL';
 
-  const handleNextQuestion = () => {
-    const pool = filteredQuestions.length > 0 ? filteredQuestions : ENGLISH_QUESTION_BANK;
-    const idx = pool.findIndex((q) => q.id === currentQuestion?.id);
-    const next = pool[(idx + 1) % pool.length];
+  const selectFreshQuestion = (q) => {
     setSelectedOption(null);
     setShowAnswer(false);
     setShowExplanation(false);
-    onSelectQuestion?.(next);
+    onSelectQuestion?.(q);
+  };
+
+  const handleNextQuestion = () => {
+    const pool = filteredQuestions.length > 0 ? filteredQuestions : allQuestions;
+    const idx = pool.findIndex((q) => q.id === currentQuestion?.id);
+    const next = pool[(idx + 1) % pool.length];
+    selectFreshQuestion(next);
+  };
+
+  const handleSaveSingleQuestion = (e) => {
+    e.preventDefault();
+    const trimmed = qText.trim();
+    if (!trimmed) {
+      setFormNotice('Thầy vui lòng nhập nội dung câu hỏi.');
+      return;
+    }
+    const opts = [optA, optB, optC, optD].map((s) => s.trim()).filter(Boolean);
+    const newQ = {
+      id: `teacher-q-${Date.now()}`,
+      grade: '⭐ Câu hỏi của Thầy',
+      unit: className ? `Ôn tập lớp ${className}` : 'Ôn tập trên lớp',
+      skill: 'Grammar',
+      type: opts.length >= 2 ? 'Multiple Choice' : 'Short Answer',
+      level: 'Câu hỏi của Thầy',
+      question: trimmed,
+      options: opts,
+      correctIndex: opts.length > 0 ? Math.min(correctIdx, opts.length - 1) : 0,
+      explanation: qExplain.trim(),
+      isTeacherCustom: true,
+    };
+    const nextList = [newQ, ...customQuestions];
+    setCustomQuestions(nextList);
+    saveCustomChristmasQuestions(nextList, classId);
+    setGradeFilter('⭐ Câu hỏi của Thầy');
+    selectFreshQuestion(newQ);
+    setQText('');
+    setOptA('');
+    setOptB('');
+    setOptC('');
+    setOptD('');
+    setQExplain('');
+    setShowAddForm(false);
+    setFormNotice('');
+  };
+
+  const handleSaveBulkQuestions = () => {
+    const parsed = parseQuickTeacherQuestions(bulkText);
+    if (parsed.length === 0) {
+      setFormNotice(
+        'Chưa đọc được câu hỏi hợp lệ. Định dạng mỗi dòng: Câu hỏi | A | B | C | D | A'
+      );
+      return;
+    }
+    const withClass = parsed.map((q) => ({
+      ...q,
+      unit: className ? `Ôn tập lớp ${className}` : 'Ôn tập trên lớp',
+    }));
+    const nextList = [...withClass, ...customQuestions];
+    setCustomQuestions(nextList);
+    saveCustomChristmasQuestions(nextList, classId);
+    setGradeFilter('⭐ Câu hỏi của Thầy');
+    selectFreshQuestion(withClass[0]);
+    setBulkText('');
+    setShowAddForm(false);
+    setFormNotice('');
+  };
+
+  const handleDeleteCustomQuestion = (id) => {
+    const nextList = customQuestions.filter((q) => q.id !== id);
+    setCustomQuestions(nextList);
+    saveCustomChristmasQuestions(nextList, classId);
+    const fallback = nextList[0] || ENGLISH_QUESTION_BANK[0];
+    selectFreshQuestion(fallback);
   };
 
   const handlePlayEnglishAudio = () => {
@@ -87,12 +189,12 @@ export default function ChristmasQuestionPanel({
   const winnerNames = winners.map((w) => w.full_name || w.shortName).join(', ');
 
   return (
-    <div className="w-full bg-[#12355B]/95 backdrop-blur-md border-b-2 border-amber-300/60 text-white px-4 py-3 shadow-xl">
-      <div className="max-w-6xl mx-auto flex flex-col gap-2.5">
-        {/* Hàng 1: Bộ lọc nhanh + thông tin Unit + tên học sinh được gọi khi kết thúc */}
+    <div className="w-full bg-[#12355B]/95 backdrop-blur-md border-b-2 border-amber-300/60 text-white px-4 py-2.5 shadow-xl">
+      <div className="max-w-6xl mx-auto flex flex-col gap-2">
+        {/* Hàng 1: Bộ lọc + Nút Thêm nhanh câu hỏi của Thầy */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D62839] text-white text-xs font-black">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#D62839] text-white text-xs font-black">
               <BookOpen className="w-3.5 h-3.5" />
               ENGLISH QUESTION
             </span>
@@ -101,23 +203,22 @@ export default function ChristmasQuestionPanel({
               onChange={(e) => {
                 const nextGrade = e.target.value;
                 setGradeFilter(nextGrade);
-                const nextPool = ENGLISH_QUESTION_BANK.filter(
+                const nextPool = allQuestions.filter(
                   (q) =>
                     (nextGrade === 'Tất cả' || q.grade === nextGrade) &&
                     (skillFilter === 'Tất cả' || q.skill === skillFilter)
                 );
-                if (nextPool[0]) {
-                  setSelectedOption(null);
-                  setShowAnswer(false);
-                  setShowExplanation(false);
-                  onSelectQuestion?.(nextPool[0]);
-                }
+                if (nextPool[0]) selectFreshQuestion(nextPool[0]);
               }}
-              className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/20 text-xs font-bold text-amber-200 focus:outline-none"
+              className="px-2 py-1 rounded-lg bg-slate-900/80 border border-white/20 text-xs font-bold text-amber-200 focus:outline-none"
             >
               {ENGLISH_GRADES.map((g) => (
                 <option key={g} value={g}>
-                  {g === 'Tất cả' ? 'Tất cả lớp 6–9' : g}
+                  {g === 'Tất cả'
+                    ? 'Tất cả bộ đề'
+                    : g === '⭐ Câu hỏi của Thầy'
+                    ? `⭐ Câu hỏi của Thầy (${customQuestions.length})`
+                    : g}
                 </option>
               ))}
             </select>
@@ -126,19 +227,14 @@ export default function ChristmasQuestionPanel({
               onChange={(e) => {
                 const nextSkill = e.target.value;
                 setSkillFilter(nextSkill);
-                const nextPool = ENGLISH_QUESTION_BANK.filter(
+                const nextPool = allQuestions.filter(
                   (q) =>
                     (gradeFilter === 'Tất cả' || q.grade === gradeFilter) &&
                     (nextSkill === 'Tất cả' || q.skill === nextSkill)
                 );
-                if (nextPool[0]) {
-                  setSelectedOption(null);
-                  setShowAnswer(false);
-                  setShowExplanation(false);
-                  onSelectQuestion?.(nextPool[0]);
-                }
+                if (nextPool[0]) selectFreshQuestion(nextPool[0]);
               }}
-              className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/20 text-xs font-bold text-sky-200 focus:outline-none"
+              className="px-2 py-1 rounded-lg bg-slate-900/80 border border-white/20 text-xs font-bold text-sky-200 focus:outline-none"
             >
               {ENGLISH_SKILLS.map((s) => (
                 <option key={s} value={s}>
@@ -146,16 +242,28 @@ export default function ChristmasQuestionPanel({
                 </option>
               ))}
             </select>
-            {currentQuestion && (
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/10 text-amber-100">
-                {currentQuestion.grade} • {currentQuestion.unit} • {currentQuestion.level}
-              </span>
-            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddForm((v) => !v);
+                setFormNotice('');
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black transition ${
+                showAddForm
+                  ? 'bg-amber-300 text-slate-950'
+                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              }`}
+              title="Thêm hoặc dán nhanh câu hỏi ôn tập của Thầy (tự lưu riêng theo lớp)"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              Thêm nhanh câu hỏi của Thầy
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {isFinished && winnerNames && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shadow-md animate-pulse">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shadow-md animate-pulse">
                 <Sparkles className="w-3.5 h-3.5" />
                 Mời trả lời: {winnerNames}
               </span>
@@ -163,32 +271,167 @@ export default function ChristmasQuestionPanel({
             <button
               type="button"
               onClick={handlePlayEnglishAudio}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-white text-xs font-bold transition"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-white text-xs font-bold"
               title="Đọc câu hỏi bằng giọng Anh-Anh trên thiết bị"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              Nghe câu hỏi
+              Nghe
             </button>
             <button
               type="button"
               onClick={handleNextQuestion}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
             >
-              Đổi câu hỏi
+              Đổi câu
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
+        {/* Form Thêm nhanh câu hỏi của Thầy (Lưu theo lớp) */}
+        {showAddForm && (
+          <div className="p-3 rounded-2xl bg-slate-950/90 border-2 border-amber-300/60 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-black text-amber-300">
+                  ✍️ Thêm câu hỏi lưu riêng cho {className ? `Lớp ${className}` : 'lớp hiện tại'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAddMode('single')}
+                  className={`px-2.5 py-1 rounded-lg font-bold ${
+                    addMode === 'single' ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white'
+                  }`}
+                >
+                  Nhập 1 câu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddMode('bulk')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold ${
+                    addMode === 'bulk' ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-white'
+                  }`}
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  Dán nhiều câu từ Word/Excel
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="text-slate-300 hover:text-white font-bold"
+              >
+                ✕ Đóng
+              </button>
+            </div>
+
+            {formNotice && (
+              <div className="px-3 py-1.5 rounded-lg bg-rose-500/25 border border-rose-400/50 text-rose-200 font-semibold">
+                ⚠️ {formNotice}
+              </div>
+            )}
+
+            {addMode === 'single' ? (
+              <form onSubmit={handleSaveSingleQuestion} className="space-y-2">
+                <input
+                  type="text"
+                  value={qText}
+                  onChange={(e) => setQText(e.target.value)}
+                  placeholder="Nhập câu hỏi Tiếng Anh (VD: She usually ______ to school by bike.)..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/20 text-white focus:outline-none focus:border-amber-300"
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { label: 'A', val: optA, set: setOptA },
+                    { label: 'B', val: optB, set: setOptB },
+                    { label: 'C', val: optC, set: setOptC },
+                    { label: 'D', val: optD, set: setOptD },
+                  ].map((item, i) => (
+                    <div key={item.label} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCorrectIdx(i)}
+                        className={`w-7 h-7 shrink-0 rounded-lg font-black ${
+                          correctIdx === i
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-white/10 text-slate-200'
+                        }`}
+                        title={`Chọn ${item.label} là đáp án đúng`}
+                      >
+                        {item.label}
+                      </button>
+                      <input
+                        type="text"
+                        value={item.val}
+                        onChange={(e) => item.set(e.target.value)}
+                        placeholder={`Đáp án ${item.label}`}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={qExplain}
+                    onChange={(e) => setQExplain(e.target.value)}
+                    placeholder="Giải thích / dịch nghĩa nhanh (không bắt buộc)..."
+                    className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
+                  >
+                    💾 Lưu & Dùng ngay
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-2">
+                <textarea
+                  rows={3}
+                  value={bulkText}
+                  onChange={(e) => setBulkText(e.target.value)}
+                  placeholder={
+                    'Mỗi câu 1 dòng theo mẫu (phân tách bằng dấu | hoặc Tab từ Excel):\nShe ___ to school every day. | go | goes | going | went | B | Chủ ngữ ngôi thứ 3 số ít'
+                  }
+                  className="w-full p-2.5 rounded-xl bg-slate-900 border border-white/20 text-white font-mono text-[11px]"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSaveBulkQuestions}
+                    className="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
+                  >
+                    📥 Nạp hàng loạt vào lớp
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Hàng 2: Nội dung câu hỏi + Phương án */}
         {currentQuestion && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-            <div className="lg:col-span-6 bg-slate-950/55 border border-white/15 rounded-xl p-3">
-              <div className="text-sm sm:text-base font-extrabold text-white leading-relaxed">
-                {currentQuestion.question || currentQuestion.prompt}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+            <div className="lg:col-span-6 bg-slate-950/55 border border-white/15 rounded-xl p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm sm:text-base font-extrabold text-white leading-snug">
+                  {currentQuestion.question || currentQuestion.prompt}
+                </div>
+                {currentQuestion.isTeacherCustom && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCustomQuestion(currentQuestion.id)}
+                    className="p-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 shrink-0"
+                    title="Xóa câu hỏi tự thêm này"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               {showAnswer && currentQuestion.vocabulary?.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-2 text-xs text-sky-200 font-medium">
+                <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-sky-200">
                   {currentQuestion.vocabulary.map((v, i) => (
                     <span key={i} className="px-2 py-0.5 rounded bg-sky-500/20">
                       <b>{v.word}</b> {v.ipa && <span className="font-mono">{v.ipa}</span>}: {v.meaning}
@@ -200,13 +443,12 @@ export default function ChristmasQuestionPanel({
 
             <div className="lg:col-span-6">
               {currentQuestion.options && currentQuestion.options.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   {currentQuestion.options.map((opt, idx) => {
                     const letter = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
                     const isPicked = selectedOption === idx;
                     const isCorrectOpt = idx === currentQuestion.correctIndex;
-                    let cls =
-                      'bg-white/10 border-white/20 text-white hover:bg-white/20';
+                    let cls = 'bg-white/10 border-white/20 text-white hover:bg-white/20';
                     if (showAnswer) {
                       if (isCorrectOpt) {
                         cls = 'bg-emerald-500/90 border-emerald-200 text-white shadow-md';
@@ -222,9 +464,9 @@ export default function ChristmasQuestionPanel({
                         key={idx}
                         type="button"
                         onClick={() => setSelectedOption(idx)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-left text-xs sm:text-sm font-bold transition ${cls}`}
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left text-xs sm:text-sm font-bold transition ${cls}`}
                       >
-                        <span className="w-6 h-6 shrink-0 rounded-full bg-black/25 flex items-center justify-center text-xs font-black">
+                        <span className="w-5 h-5 shrink-0 rounded-full bg-black/25 flex items-center justify-center text-[11px] font-black">
                           {letter}
                         </span>
                         <span className="truncate">{opt}</span>
@@ -233,43 +475,37 @@ export default function ChristmasQuestionPanel({
                   })}
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-white/10 border border-white/20 text-xs text-amber-100">
-                  Câu hỏi tự luận / điền từ — Học sinh trả lời trực tiếp trên lớp, Giáo viên bấm <b>Kiểm tra đáp án</b> để đối chiếu.
-                  {showAnswer && currentQuestion.correctText && (
-                    <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-emerald-600/80 text-white font-black">
-                      ✅ Đáp án chuẩn: {currentQuestion.correctText}
-                    </div>
-                  )}
+                <div className="p-2.5 rounded-xl bg-white/10 border border-white/20 text-xs text-amber-100">
+                  Câu hỏi trả lời trực tiếp — Học sinh trình bày trên lớp, Giáo viên chấm điểm bên dưới.
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* Hàng 3: Thanh điều khiển chấm điểm của Giáo viên */}
+        {/* Hàng 3: Thanh điều khiển chấm điểm */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCheckAnswer}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black"
             >
               <Eye className="w-3.5 h-3.5" />
               {showAnswer ? 'Đã mở đáp án' : 'Kiểm tra đáp án'}
             </button>
-
             <button
               type="button"
               onClick={() => setShowExplanation((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
             >
-              {showExplanation ? 'Ẩn lời giải' : 'Xem lời giải ngữ pháp'}
+              {showExplanation ? 'Ẩn lời giải' : 'Xem lời giải'}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {answerStatus ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-300/60 text-emerald-200 text-xs font-black">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-500/25 border border-emerald-300/60 text-emerald-200 text-xs font-black">
                 <Award className="w-3.5 h-3.5" />
                 Đã ghi nhận:{' '}
                 {answerStatus === 'correct'
@@ -287,8 +523,7 @@ export default function ChristmasQuestionPanel({
                     christmasAudio.playCorrect();
                     onGradeAnswer?.('correct', prefs.correctPoints ?? 10);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black transition"
-                  title={isFinished ? 'Xác nhận Đúng & cộng điểm trò chơi' : 'Chờ cuộc đua kết thúc để chấm cho bạn được gọi'}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-black"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Đúng (+{prefs.correctPoints ?? 10}đ)
@@ -300,16 +535,16 @@ export default function ChristmasQuestionPanel({
                     christmasAudio.playWrong();
                     onGradeAnswer?.('wrong', prefs.wrongPoints ?? 0);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black transition"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white text-xs font-black"
                 >
                   <XCircle className="w-3.5 h-3.5" />
-                  Sai ({prefs.wrongPoints ?? 0}đ)
+                  Sai
                 </button>
                 <button
                   type="button"
                   disabled={!isFinished}
                   onClick={() => onGradeAnswer?.('skipped', prefs.skipPoints ?? 0)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-slate-700 hover:bg-slate-600 disabled:opacity-45 text-white text-xs font-bold"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                   Bỏ qua
@@ -319,9 +554,8 @@ export default function ChristmasQuestionPanel({
           </div>
         </div>
 
-        {/* Hộp lời giải chi tiết (chỉ hiện các trường có dữ liệu thực) */}
         {showExplanation && currentQuestion && (
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-amber-300/40 text-xs space-y-1 text-slate-100">
+          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-amber-300/40 text-xs space-y-1 text-slate-100">
             {currentQuestion.grammarPoint && (
               <div>
                 <span className="text-amber-300 font-black">📘 Điểm ngữ pháp:</span>{' '}
@@ -346,6 +580,12 @@ export default function ChristmasQuestionPanel({
                 {currentQuestion.translation}
               </div>
             )}
+            {!currentQuestion.grammarPoint &&
+              !currentQuestion.formula &&
+              !currentQuestion.explanation &&
+              !currentQuestion.translation && (
+                <div className="text-slate-300">Câu hỏi này chưa có ghi chú lời giải kèm theo.</div>
+              )}
           </div>
         )}
       </div>
