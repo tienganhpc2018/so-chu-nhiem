@@ -1,0 +1,42 @@
+{
+  "gameId": "christmas_race",
+  "title": "Cuộc Đua Ông Già Noel",
+  "englishTitle": "Christmas Race",
+  "version": "1.0.0",
+  "brand": "MR HAI – GAME CENTER",
+  "resolution": { "width": 1920, "height": 1080, "aspectRatio": "16:9" },
+  "renderEngine": "HTML5 Canvas 2D Procedural Skeletal Vector + 6-Layer Parallax",
+  "assets": {
+    "backgrounds": {
+      "day": {
+        "mode": "procedural-canvas",
+        "layers": ["sky", "mountains", "forest", "christmas-village", "snow-track", "foreground-decorations"],
+        "customOverridePath": "/games/christmas-race/backgrounds/day/"
+      },
+      "night": {
+        "mode": "procedural-canvas",
+        "layers": ["night-sky-aurora", "mountains", "lit-forest", "glowing-village", "snow-track", "streetlamps-foreground"],
+        "customOverridePath": "/games/christmas-race/backgrounds/night/"
+      }
+    },
+    "characters": {
+      "santa": {
+        "mode": "skeletal-2d-vector",
+        "animations": ["idle", "ready", "run", "sprint", "jump", "celebrate", "wave", "sleigh"],
+        "customSpriteAtlasPath": "/games/christmas-race/sprites/santa-atlas.png"
+      },
+      "reindeerAndSleigh": {
+        "mode": "skeletal-2d-vector",
+        "animations": ["blink", "tail-wag", "head-nod", "hoof-stomp", "gallop-pull", "celebrate"],
+        "customSpriteAtlasPath": "/games/christmas-race/sprites/sleigh-reindeer-atlas.png"
+      }
+    },
+    "audio": {
+      "mode": "web-audio-api-synthesizer",
+      "supportsCustomUpload": ["audio/mpeg", "audio/wav", "audio/ogg"],
+      "channels": ["music", "sfx", "voice"],
+      "customAudioPath": "/games/christmas-race/audio/"
+    }
+  },
+  "zeroExternal404Guaranteed": true
+}
