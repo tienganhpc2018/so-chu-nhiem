@@ -10,6 +10,8 @@ import {
   WORLD_CONFIG,
   TEAM_GROUPS,
   LAG_REASONS,
+  SEARCH_LOCATIONS,
+  pickDistinctLagReasons,
   getTeamMeta,
   buildUniqueShortNames,
   getTerrainGroundY,
@@ -88,11 +90,25 @@ export class ArmyMarchSimulation {
     );
     lastZone2Event = this.zone2EventVariant;
 
-    // Xoay vòng 6 lý do hài hước không lặp liên tiếp (đứt dép, cho khỉ ăn, đi lạc, ngủ quên, ăn cơm nắm, bắt bướm)
-    const reasonIds = LAG_REASONS.map((r) => r.id);
-    const pickedReasonId = pickNonRepeating(reasonIds, lastLagReasonId);
-    lastLagReasonId = pickedReasonId;
-    this.lagReason = LAG_REASONS.find((r) => r.id === pickedReasonId) || LAG_REASONS[0];
+    // Xoay vòng 6 lý do hài hước không lặp liên tiếp; nếu là 3 về cuối -> mỗi bạn 1 lý do & 1 địa điểm RIÊNG!
+    const reasonCount = this.selectionMode === 'last_3' ? Math.max(1, this.chosenStudents.length) : 1;
+    const distinctReasons = pickDistinctLagReasons(reasonCount, lastLagReasonId);
+    lastLagReasonId = distinctReasons[0]?.id || LAG_REASONS[0].id;
+    this.lagReason = distinctReasons[0] || LAG_REASONS[0];
+
+    // Gắn lý do & địa điểm soi ống nhòm riêng lên từng chiến sĩ bị tụt lại
+    this.chosenStudents = this.chosenStudents.map((st, idx) => ({
+      ...st,
+      lagReason: distinctReasons[idx % distinctReasons.length] || this.lagReason,
+      searchLocation: SEARCH_LOCATIONS[idx % SEARCH_LOCATIONS.length],
+    }));
+    this.chosenStudent = this.chosenStudents[0] || this.rawStudents[0];
+
+    // Trạng thái soi ống nhòm lần lượt từng đồng chí (cho chế độ 3 về cuối)
+    this.spotlightIndex = 0;
+    this.spotlightSubPhase = 'search'; // 'search' | 'reason'
+    this.spotlightTimer = 0;
+    this.spotlightStingFired = false;
 
     this.time = 0;
     this.phase = options.autoStart ? 'INTRO' : 'READY';
@@ -307,12 +323,14 @@ export class ArmyMarchSimulation {
       chosenStudents: this.chosenStudents,
       winningTeam: this.winningTeamMeta,
       lagReason: this.lagReason,
+      spotlightIndex: this.spotlightIndex,
+      spotlightSubPhase: this.spotlightSubPhase,
       totalCount: this.soldiers.length,
     });
   }
 
-  _playLagReasonSfx() {
-    const sfx = this.lagReason?.sfx || 'sandal';
+  _playLagReasonSfx(reasonObj) {
+    const sfx = (reasonObj || this.lagReason)?.sfx || 'sandal';
     if (sfx === 'monkey') marchAudio.playMonkeyChatter();
     else if (sfx === 'giggle') marchAudio.playPlayfulGiggle();
     else if (sfx === 'drink') marchAudio.playWaterDrink();
@@ -439,13 +457,49 @@ export class ArmyMarchSimulation {
         break;
       case 'CUTSCENE_BINOCULARS':
         if (this.phaseTimer >= 1.95) {
+          this.spotlightIndex = 0;
+          this.spotlightSubPhase = 'search';
+          this.spotlightTimer = 0;
+          this.spotlightStingFired = false;
           this._enterPhase('CUTSCENE_SEARCH');
         }
         break;
       case 'CUTSCENE_SEARCH':
-        if (this.phaseTimer >= 3.85) {
-          this._playLagReasonSfx();
-          this._enterPhase('CUTSCENE_SANDAL');
+        if (this.selectionMode === 'last_3' && this.chosenStudents.length > 1) {
+          // Chế độ 3 về cuối: Soi lần lượt TỪNG NGƯỜI ở 3 địa điểm khác nhau + 3 lý do hài hước riêng biệt!
+          this.spotlightTimer += dt;
+          const activeTarget = this.chosenStudents[this.spotlightIndex];
+          if (this.spotlightSubPhase === 'search') {
+            if (this.spotlightTimer >= 1.15 && !this.spotlightStingFired) {
+              this.spotlightStingFired = true;
+              marchAudio.playBinocularSting();
+            }
+            if (this.spotlightTimer >= 2.55) {
+              this.spotlightSubPhase = 'reason';
+              this.spotlightTimer = 0;
+              this._playLagReasonSfx(activeTarget?.lagReason);
+              this._notifyState();
+            }
+          } else if (this.spotlightSubPhase === 'reason') {
+            if (this.spotlightTimer >= 2.35) {
+              if (this.spotlightIndex + 1 < this.chosenStudents.length) {
+                this.spotlightIndex += 1;
+                this.spotlightSubPhase = 'search';
+                this.spotlightTimer = 0;
+                this.spotlightStingFired = false;
+                this._notifyState();
+              } else {
+                marchAudio.playDialoguePop();
+                this._enterPhase('CUTSCENE_CRY');
+              }
+            }
+          }
+        } else {
+          // Chế độ 1 về cuối
+          if (this.phaseTimer >= 3.85) {
+            this._playLagReasonSfx(this.lagReason);
+            this._enterPhase('CUTSCENE_SANDAL');
+          }
         }
         break;
       case 'CUTSCENE_SANDAL':
@@ -1045,10 +1099,15 @@ export class ArmyMarchSimulation {
     this.commander.facing = -1;
 
     const namesText = this.chosenStudents.map((s) => s.name).join(', ');
-    const reasonHint = this.lagReason?.toastTag ? ` (vì ${this.lagReason.toastTag})` : '';
+    const reasonHint =
+      this.chosenStudents.length > 1
+        ? ' (mỗi bạn một lý do siêu hài!)'
+        : this.lagReason?.toastTag
+        ? ` (vì ${this.lagReason.toastTag})`
+        : '';
     this._emitSubtitle(
       this.chosenStudents.length > 1
-        ? `Cả đoàn vỗ tay đón ${this.chosenStudents.length} chiến sĩ về đích${reasonHint}!`
+        ? `Cả đoàn vỗ tay đón ${this.chosenStudents.length} chiến sĩ từ 3 hướng rừng chạy về đích!`
         : `Cả đoàn vỗ tay đón chiến sĩ về đích${reasonHint}!`
     );
     this._emitEventToast(

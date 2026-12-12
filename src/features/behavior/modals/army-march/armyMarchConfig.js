@@ -159,6 +159,41 @@ export const LAG_REASONS = [
 export const getLagReasonMeta = (id) =>
   LAG_REASONS.find((r) => r.id === id) || LAG_REASONS[0];
 
+// 3 địa điểm rừng khác nhau để Ống Nhòm lần lượt lia tới khi soi 3 chiến sĩ về cuối
+export const SEARCH_LOCATIONS = [
+  {
+    id: 'west_forest',
+    label: 'Rừng cổ thụ phía Tây',
+    bgKey: 'bgForest',
+    panDir: 1,
+  },
+  {
+    id: 'misty_trail',
+    label: 'Ngã ba đường mòn sương mù',
+    bgKey: 'cutsceneTrail',
+    panDir: -1,
+  },
+  {
+    id: 'waterfall_stream',
+    label: 'Bờ suối thác nước phía Đông',
+    bgKey: 'bgWaterfall',
+    panDir: 1,
+  },
+];
+
+// Chọn N lý do khác nhau hoàn toàn (không trùng nhau trong cùng lượt và tránh lặp lý do đầu của lượt trước)
+export const pickDistinctLagReasons = (count = 1, lastPrimaryId = null) => {
+  const pool = [...LAG_REASONS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  if (lastPrimaryId && pool[0]?.id === lastPrimaryId && pool.length > 1) {
+    [pool[0], pool[1]] = [pool[1], pool[0]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+};
+
 export const WORLD_CONFIG = {
   START_X: 260,
   BRIDGE_START_X: 1080,

@@ -276,18 +276,18 @@ export default function ArmyMarchWinnerModal({
               Mời {students.length} chiến sĩ cùng lên bảng nhận nhiệm vụ!
             </p>
             <p className="text-xs text-emerald-100/80 mb-3">
-              {lagReason?.winnerSubtitleGroup ||
-                `Đây là ${students.length} bạn về đỉnh núi sau cùng của đợt hành quân này`}
+              Mỗi chiến sĩ bị lạc ở một nơi với một lý do cực kỳ hài hước!
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {students.map((st, idx) => {
                 const fullName = resolveStudentFullName(st);
                 const pts = awardedMap[st.id] || 0;
+                const stReason = st.lagReason || lagReason;
                 return (
                   <div
                     key={st.id}
-                    className="p-3 rounded-2xl bg-black/25 border border-amber-300/35 flex flex-col items-center space-y-2"
+                    className="p-3 rounded-2xl bg-black/25 border border-amber-300/35 flex flex-col items-center space-y-1.5"
                   >
                     <div className="relative">
                       <div className="w-16 h-16 rounded-full border-[3px] border-amber-300 overflow-hidden bg-emerald-950">
@@ -305,9 +305,14 @@ export default function ArmyMarchWinnerModal({
                         #{idx + 1}
                       </span>
                     </div>
-                    <div className="text-sm font-black text-white leading-tight line-clamp-2 min-h-[36px] flex items-center">
+                    <div className="text-sm font-black text-white leading-tight line-clamp-2 min-h-[34px] flex items-center">
                       {fullName}
                     </div>
+                    {stReason && (
+                      <div className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-extrabold leading-tight">
+                        {stReason.icon} {stReason.toastTag}
+                      </div>
+                    )}
                     {onAwardBonus && (
                       pts > 0 ? (
                         <span className="text-[11px] font-black text-emerald-300 flex items-center space-x-1">

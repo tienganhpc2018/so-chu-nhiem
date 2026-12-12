@@ -1,29 +1,42 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MARCH_ASSETS, LAG_REASONS, resolveStudentFullName } from './armyMarchConfig';
+import {
+  MARCH_ASSETS,
+  LAG_REASONS,
+  SEARCH_LOCATIONS,
+  resolveStudentFullName,
+} from './armyMarchConfig';
 import { drawChibiSoldier, drawSoldierNameplates } from './soldierRenderer';
 import { marchAudio } from './marchAudioEngine';
 import ArmyMarchReasonCanvas from './ArmyMarchReasonCanvas';
 
-function BinocularSearchCanvas({ students = [] }) {
+function BinocularSearchCanvas({
+  student,
+  spotIndex = 0,
+  totalSpots = 1,
+  location = SEARCH_LOCATIONS[1],
+  revealAt = 1.45,
+  playOwnSting = true,
+}) {
   const canvasRef = useRef(null);
-  const trailImgRef = useRef(null);
+  const bgImgRef = useRef(null);
   const [spotted, setSpotted] = useState(false);
 
-  const targets = students.length > 0 ? students : [{ name: 'Chiến sĩ', shortName: 'Chiến sĩ', gender: 'male' }];
-  const isGroup = targets.length > 1;
-  const REVEAL_AT = 1.45; // 1.45s đầu rà ống nhòm tìm kiếm, sau đó mới PHÓNG TO lộ diện tên gây bất ngờ!
+  const target = student || { name: 'Chiến sĩ', shortName: 'Chiến sĩ', gender: 'male' };
+  const isSequential = totalSpots > 1;
+  const panDir = location?.panDir || 1;
 
   useEffect(() => {
+    setSpotted(false);
     const img = new Image();
-    img.src = MARCH_ASSETS.cutsceneTrail;
-    trailImgRef.current = img;
+    img.src = MARCH_ASSETS[location?.bgKey] || MARCH_ASSETS.cutsceneTrail;
+    bgImgRef.current = img;
 
     const timer = setTimeout(() => {
       setSpotted(true);
-      marchAudio.playBinocularSting();
-    }, REVEAL_AT * 1000);
+      if (playOwnSting) marchAudio.playBinocularSting();
+    }, revealAt * 1000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [student?.id, location?.bgKey, revealAt, playOwnSting]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -57,13 +70,15 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, w, h);
 
-      const searchT = Math.min(1, elapsed / REVEAL_AT);
+      const searchT = Math.min(1, elapsed / revealAt);
       const easeT = searchT < 0.5 ? 2 * searchT * searchT : 1 - Math.pow(-2 * searchT + 2, 2) / 2;
-      // Ống nhòm lia từ phải sang trái qua tán rừng rồi khóa chặt mục tiêu lúc REVEAL_AT
-      const panX = (0.42 - easeT * 0.42) * w * 0.45 + Math.sin(elapsed * 3.1) * (1 - searchT) * 24;
-      const panY = (0.22 - easeT * 0.22) * h * 0.24;
-      const postReveal = Math.max(0, elapsed - REVEAL_AT);
-      const zoom = 1.12 + (postReveal > 0 ? Math.min(0.24, postReveal * 0.32) : 0);
+      // Ống nhòm lia theo hướng riêng của từng vị trí rồi khóa chặt đúng mốc revealAt
+      const panX =
+        panDir * (0.42 - easeT * 0.42) * w * 0.46 +
+        Math.sin(elapsed * 3.4) * (1 - searchT) * 22;
+      const panY = (0.2 - easeT * 0.2) * h * 0.22;
+      const postReveal = Math.max(0, elapsed - revealAt);
+      const zoom = 1.12 + (postReveal > 0 ? Math.min(0.24, postReveal * 0.36) : 0);
 
       // Vùng cắt ống nhòm 2 vòng tròn tối
       ctx.save();
@@ -82,7 +97,7 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.scale(zoom, zoom);
       ctx.translate(-w * 0.5, -h * 0.5);
 
-      const img = trailImgRef.current;
+      const img = bgImgRef.current;
       if (img && img.complete && img.naturalWidth > 0) {
         const imgAspect = img.naturalWidth / img.naturalHeight;
         const drawW = Math.max(w * 1.35, h * 1.35 * imgAspect);
@@ -93,48 +108,39 @@ function BinocularSearchCanvas({ students = [] }) {
         ctx.fillRect(0, 0, w, h);
       }
 
-      // CHỈ LỘ DIỆN RÕ RÀNG 1 HOẶC 3 CHIẾN SĨ & THẺ TÊN KHI ỐNG NHÒM RÀ TRÚNG (elapsed >= REVEAL_AT - 0.15)
-      if (elapsed >= REVEAL_AT - 0.12) {
-        const revealAlpha = Math.min(1, (elapsed - (REVEAL_AT - 0.12)) * 5.5);
-        const baseScale = Math.min(isGroup ? 1.2 : 1.48, h / (isGroup ? 420 : 360));
-        const plates = [];
+      // CHỈ LỘ DIỆN CHIẾN SĨ & THẺ TÊN KHI ỐNG NHÒM RÀ TRÚNG!
+      if (elapsed >= revealAt - 0.1) {
+        const revealAlpha = Math.min(1, (elapsed - (revealAt - 0.1)) * 6.0);
+        const baseScale = Math.min(1.52, h / 355);
+        const sx = w * 0.5;
+        const sy = h * 0.56;
 
         ctx.save();
         ctx.globalAlpha = revealAlpha;
-        targets.forEach((st, idx) => {
-          const offsetX = isGroup ? (idx - (targets.length - 1) / 2) * 86 : 0;
-          const offsetY = isGroup ? (idx % 2 === 0 ? -8 : 14) : 0;
-          const sx = w * 0.5 + offsetX;
-          const sy = h * 0.55 + offsetY;
+        drawChibiSoldier(
+          ctx,
+          {
+            animState: 'tired',
+            facing: 1,
+            stridePhase: elapsed * 3.8 + spotIndex * 1.4,
+            gender: target.gender || 'male',
+            seed: 7 + spotIndex * 3,
+          },
+          sx,
+          sy,
+          elapsed,
+          { scale: baseScale, slopeAngle: -0.08, isSelectedGlow: true }
+        );
 
-          drawChibiSoldier(
-            ctx,
+        if (elapsed >= revealAt) {
+          drawSoldierNameplates(ctx, [
             {
-              animState: 'tired',
-              facing: 1,
-              stridePhase: elapsed * 3.8 + idx * 1.4,
-              gender: st.gender || 'male',
-              seed: 7 + idx * 3,
-            },
-            sx,
-            sy,
-            elapsed,
-            { scale: baseScale, slopeAngle: -0.1, isSelectedGlow: true }
-          );
-
-          // Chỉ bật thẻ tên vàng đúng lúc ống nhòm khóa trúng -> Cả lớp Ồ LÊN!
-          if (elapsed >= REVEAL_AT) {
-            plates.push({
-              label: st.shortName || resolveStudentFullName(st),
+              label: target.shortName || resolveStudentFullName(target),
               anchorX: sx,
               anchorY: sy - 74 * baseScale,
               isHighlight: true,
-            });
-          }
-        });
-
-        if (plates.length > 0) {
-          drawSoldierNameplates(ctx, plates);
+            },
+          ]);
         }
         ctx.restore();
       }
@@ -147,8 +153,8 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = elapsed >= REVEAL_AT ? 'rgba(250, 204, 21, 0.7)' : 'rgba(255, 255, 255, 0.35)';
-      ctx.lineWidth = elapsed >= REVEAL_AT ? 2.0 : 1.2;
+      ctx.strokeStyle = elapsed >= revealAt ? 'rgba(250, 204, 21, 0.78)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = elapsed >= revealAt ? 2.2 : 1.2;
       ctx.beginPath();
       ctx.moveTo(w * 0.5 - 28, h * 0.5);
       ctx.lineTo(w * 0.5 + 28, h * 0.5);
@@ -157,27 +163,26 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.stroke();
       ctx.restore();
 
-      if (elapsed < REVEAL_AT) {
-        // Đang rà ống nhòm tìm kiếm — giữ hồi hộp tối đa!
+      if (elapsed < revealAt) {
         ctx.save();
-        ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+        ctx.font = '900 25px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 6;
         ctx.strokeStyle = '#0F172A';
         ctx.lineJoin = 'round';
         const dots = '.'.repeat((Math.floor(elapsed * 4) % 3) + 1);
-        const searchMsg = isGroup
-          ? `🔍 Đang soi tìm ${targets.length} đồng chí bị tụt lại${dots}`
+        const searchMsg = isSequential
+          ? `🔍 Đang soi tìm đồng chí ${spotIndex + 1}/${totalSpots} tại ${location?.label || 'rừng sâu'}${dots}`
           : `🔍 Đang soi tìm đồng chí bị tụt lại${dots}`;
         ctx.strokeText(searchMsg, w * 0.5, h * 0.84);
         ctx.fillStyle = '#E2E8F0';
         ctx.fillText(searchMsg, w * 0.5, h * 0.84);
         ctx.restore();
       } else {
-        const pop = Math.min(1, (elapsed - REVEAL_AT) * 4.5);
+        const pop = Math.min(1, (elapsed - revealAt) * 4.8);
         ctx.save();
-        ctx.translate(w * 0.5, h * 0.78);
+        ctx.translate(w * 0.5, h * 0.77);
         ctx.scale(0.7 + pop * 0.3, 0.7 + pop * 0.3);
         ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -185,7 +190,9 @@ function BinocularSearchCanvas({ students = [] }) {
         ctx.lineWidth = 8;
         ctx.strokeStyle = '#1E293B';
         ctx.lineJoin = 'round';
-        const callout = isGroup ? `KÌA RỒI! CẢ ${targets.length} BẠN!` : 'KÌA RỒI!';
+        const callout = isSequential
+          ? `KÌA RỒI! ĐỒNG CHÍ #${spotIndex + 1}!`
+          : 'KÌA RỒI!';
         ctx.strokeText(callout, 0, 0);
         ctx.fillStyle = '#FACC15';
         ctx.fillText(callout, 0, 0);
@@ -200,23 +207,65 @@ function BinocularSearchCanvas({ students = [] }) {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [students]);
+  }, [student?.id, spotIndex, totalSpots, location?.label, panDir, revealAt]);
 
   return (
     <div className="relative w-full h-full">
       <canvas ref={canvasRef} className="w-full h-full block" />
+
+      {/* Huy hiệu vị trí ống nhòm góc trên trái */}
+      <div className="absolute top-4 left-4 pointer-events-none flex items-center gap-2">
+        <div className="px-3.5 py-1.5 rounded-full bg-slate-950/80 text-amber-300 text-xs sm:text-sm font-black border border-amber-400/50 shadow-lg flex items-center space-x-1.5">
+          <span>📍</span>
+          <span>
+            {isSequential
+              ? `Đồng chí ${spotIndex + 1}/${totalSpots} • ${location?.label}`
+              : location?.label || 'Đường mòn trong rừng'}
+          </span>
+        </div>
+      </div>
+
       {spotted && (
-        <div className="absolute bottom-5 inset-x-0 flex flex-wrap justify-center gap-2 px-4 pointer-events-none animate-fade-in">
-          {targets.map((st, idx) => (
-            <div
-              key={st.id || idx}
-              className="px-5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-black text-base sm:text-xl border-2 border-slate-900 shadow-2xl"
-            >
-              🎯 {resolveStudentFullName(st)}
-            </div>
-          ))}
+        <div className="absolute bottom-5 inset-x-0 flex justify-center px-4 pointer-events-none animate-fade-in">
+          <div className="px-6 py-1.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-black text-lg sm:text-2xl border-2 border-slate-900 shadow-2xl">
+            🎯 {resolveStudentFullName(target)}
+          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function SandalReasonView({ reason, student, badgePrefix = '' }) {
+  return (
+    <div className="relative w-full h-full flex items-center justify-center">
+      <img
+        src={MARCH_ASSETS.cutsceneSandal}
+        alt="Đứt quai dép rồi"
+        className="w-full h-full object-cover animate-pulse"
+        style={{ animationDuration: '2.2s' }}
+      />
+      {badgePrefix && (
+        <div className="absolute top-4 left-4 pointer-events-none">
+          <div className="px-4 py-1.5 rounded-full bg-slate-950/80 text-amber-300 text-xs sm:text-sm font-black border border-amber-400/60 shadow-lg">
+            {badgePrefix}
+          </div>
+        </div>
+      )}
+      <div className="absolute top-[18%] right-[14%] sm:right-[20%] rotate-6 animate-bounce">
+        <span
+          className="text-5xl sm:text-7xl font-black text-amber-300 drop-shadow-[0_6px_0_#1e293b]"
+          style={{ WebkitTextStroke: '3px #1e3a8a' }}
+        >
+          {reason.callout}
+        </span>
+      </div>
+      <div className="absolute bottom-12 inset-x-0 text-center px-4">
+        <span className="inline-block px-6 py-2 rounded-full bg-slate-950/80 text-white text-lg sm:text-2xl font-black border-2 border-amber-300/60 shadow-xl">
+          {reason.icon} {student ? `${resolveStudentFullName(student)}: ` : ''}
+          {reason.captionSingle}
+        </span>
+      </div>
     </div>
   );
 }
@@ -225,6 +274,8 @@ export default function ArmyMarchCutsceneOverlay({
   phase,
   chosenStudents = [],
   lagReason = null,
+  spotlightIndex = 0,
+  spotlightSubPhase = 'search',
 }) {
   if (
     phase !== 'CUTSCENE_BINOCULARS' &&
@@ -238,7 +289,16 @@ export default function ArmyMarchCutsceneOverlay({
   const primary = chosenStudents[0];
   const isGroup = chosenStudents.length > 1;
   const isGirl = primary?.gender === 'female';
-  const activeReason = lagReason || LAG_REASONS[0];
+  const activeReason = primary?.lagReason || lagReason || LAG_REASONS[0];
+
+  // Cho chế độ 3 về cuối: lấy đúng học sinh, địa điểm và lý do riêng của lượt soi hiện tại (0, 1, 2)
+  const spotIdx = Math.min(Math.max(0, spotlightIndex), Math.max(0, chosenStudents.length - 1));
+  const spotStudent = chosenStudents[spotIdx] || primary;
+  const spotLocation = spotStudent?.searchLocation || SEARCH_LOCATIONS[spotIdx % SEARCH_LOCATIONS.length];
+  const spotReason = spotStudent?.lagReason || activeReason;
+  const spotBadge = spotStudent
+    ? `📍 Đồng chí ${spotIdx + 1}/${chosenStudents.length} • ${resolveStudentFullName(spotStudent)}`
+    : '';
 
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-slate-950 animate-fade-in">
@@ -262,33 +322,54 @@ export default function ArmyMarchCutsceneOverlay({
         </div>
       )}
 
-      {/* 2. CẮT CẢNH TÌM KIẾM QUA THẤU KÍNH ỐNG NHÒM */}
-      {phase === 'CUTSCENE_SEARCH' && <BinocularSearchCanvas students={chosenStudents} />}
+      {/* 2. CẮT CẢNH TÌM KIẾM QUA ỐNG NHÒM:
+             - Nếu 1 người: soi 1 địa điểm rồi qua CUTSCENE_SANDAL
+             - Nếu 3 người: lần lượt soi từng người ở 3 nơi khác nhau + bật ngay lý do riêng từng bạn! */}
+      {phase === 'CUTSCENE_SEARCH' && (
+        isGroup ? (
+          spotlightSubPhase === 'search' ? (
+            <BinocularSearchCanvas
+              key={`spot-search-${spotIdx}`}
+              student={spotStudent}
+              spotIndex={spotIdx}
+              totalSpots={chosenStudents.length}
+              location={spotLocation}
+              revealAt={1.15}
+              playOwnSting={false}
+            />
+          ) : spotReason.id === 'sandal' ? (
+            <SandalReasonView
+              key={`spot-sandal-${spotIdx}`}
+              reason={spotReason}
+              student={spotStudent}
+              badgePrefix={spotBadge}
+            />
+          ) : (
+            <div key={`spot-reason-${spotIdx}`} className="relative w-full h-full">
+              <ArmyMarchReasonCanvas reason={spotReason} students={[spotStudent]} />
+              <div className="absolute top-4 left-4 pointer-events-none">
+                <div className="px-4 py-1.5 rounded-full bg-slate-950/80 text-amber-300 text-xs sm:text-sm font-black border border-amber-400/60 shadow-lg">
+                  {spotBadge}
+                </div>
+              </div>
+            </div>
+          )
+        ) : (
+          <BinocularSearchCanvas
+            student={primary}
+            spotIndex={0}
+            totalSpots={1}
+            location={primary?.searchLocation || SEARCH_LOCATIONS[1]}
+            revealAt={1.45}
+            playOwnSting={true}
+          />
+        )
+      )}
 
-      {/* 3. CẮT CẢNH LÝ DO BỊ TỤT LẠI (XOAY VÒNG 6 LÝ DO HÀI HƯỚC KHÔNG NHÀM CHÁN!) */}
+      {/* 3. CẮT CẢNH LÝ DO BỊ TỤT LẠI (cho chế độ 1 người về cuối) */}
       {phase === 'CUTSCENE_SANDAL' && (
         activeReason.id === 'sandal' ? (
-          <div className="relative w-full h-full flex items-center justify-center">
-            <img
-              src={MARCH_ASSETS.cutsceneSandal}
-              alt="Đứt quai dép rồi"
-              className="w-full h-full object-cover animate-pulse"
-              style={{ animationDuration: '2.2s' }}
-            />
-            <div className="absolute top-[18%] right-[16%] sm:right-[22%] rotate-6 animate-bounce">
-              <span
-                className="text-5xl sm:text-7xl font-black text-amber-300 drop-shadow-[0_6px_0_#1e293b]"
-                style={{ WebkitTextStroke: '3px #1e3a8a' }}
-              >
-                {activeReason.callout}
-              </span>
-            </div>
-            <div className="absolute bottom-14 inset-x-0 text-center px-4">
-              <span className="inline-block px-6 py-2 rounded-full bg-slate-950/75 text-white text-xl sm:text-3xl font-black border border-white/25 shadow-xl">
-                {activeReason.icon} {isGroup ? activeReason.captionGroup : activeReason.captionSingle}
-              </span>
-            </div>
-          </div>
+          <SandalReasonView reason={activeReason} student={primary} />
         ) : (
           <ArmyMarchReasonCanvas reason={activeReason} students={chosenStudents} />
         )
@@ -302,7 +383,7 @@ export default function ArmyMarchCutsceneOverlay({
             alt="Chờ em với"
             className="w-full h-full object-cover scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/50" />
 
           <div className="absolute top-10 inset-x-0 text-center px-4 flex flex-col items-center gap-2">
             <span
@@ -311,21 +392,33 @@ export default function ArmyMarchCutsceneOverlay({
             >
               {isGroup ? 'CHỜ TỤI EM VỚIII!' : 'CHỜ EM VỚIII!'}
             </span>
-            <span className="px-4 py-1 rounded-full bg-slate-950/75 text-amber-300 text-xs sm:text-sm font-black border border-amber-300/60 shadow-lg">
-              {activeReason.icon} Vì {activeReason.toastTag}!
-            </span>
+            {!isGroup && (
+              <span className="px-4 py-1 rounded-full bg-slate-950/75 text-amber-300 text-xs sm:text-sm font-black border border-amber-300/60 shadow-lg">
+                {activeReason.icon} Vì {activeReason.toastTag}!
+              </span>
+            )}
           </div>
 
-          {/* Ruy băng đỏ hiển thị họ tên đầy đủ của 1 hoặc 3 chiến sĩ */}
-          <div className="absolute bottom-12 inset-x-0 flex flex-wrap justify-center gap-2.5 px-4">
-            {chosenStudents.map((st) => (
-              <div
-                key={st.id}
-                className="px-6 py-2 rounded-full bg-gradient-to-r from-red-700 via-red-600 to-rose-600 text-white font-black text-lg sm:text-2xl border-[3px] border-white shadow-2xl tracking-wide"
-              >
-                {resolveStudentFullName(st)}
-              </div>
-            ))}
+          {/* Ruy băng đỏ hiển thị họ tên đầy đủ + lý do riêng của từng chiến sĩ */}
+          <div className="absolute bottom-10 inset-x-0 flex flex-wrap justify-center gap-2.5 px-4">
+            {chosenStudents.map((st) => {
+              const stReason = st.lagReason || activeReason;
+              return (
+                <div
+                  key={st.id}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <div className="px-5 py-1.5 rounded-full bg-gradient-to-r from-red-700 via-red-600 to-rose-600 text-white font-black text-base sm:text-xl border-[3px] border-white shadow-2xl tracking-wide">
+                    {resolveStudentFullName(st)}
+                  </div>
+                  {isGroup && stReason && (
+                    <span className="px-3 py-0.5 rounded-full bg-slate-950/80 text-amber-300 text-[11px] font-extrabold border border-amber-300/50 shadow">
+                      {stReason.icon} {stReason.toastTag}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

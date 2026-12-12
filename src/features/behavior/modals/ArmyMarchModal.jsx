@@ -47,6 +47,8 @@ export default function ArmyMarchModal({
   const [chosenStudents, setChosenStudents] = useState([]);
   const [winningTeam, setWinningTeam] = useState(null);
   const [lagReason, setLagReason] = useState(null);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [spotlightSubPhase, setSpotlightSubPhase] = useState('search');
   const [isWinnerCardVisible, setIsWinnerCardVisible] = useState(false);
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [subtitle, setSubtitle] = useState('');
@@ -145,6 +147,8 @@ export default function ArmyMarchModal({
       setChosenStudents([]);
       setWinningTeam(null);
       setLagReason(null);
+      setSpotlightIndex(0);
+      setSpotlightSubPhase('search');
       setIsWinnerCardVisible(false);
       setIsQuizModalOpen(false);
 
@@ -156,6 +160,8 @@ export default function ArmyMarchModal({
             if (info?.chosenStudents) setChosenStudents(info.chosenStudents);
             if (info?.winningTeam !== undefined) setWinningTeam(info.winningTeam);
             if (info?.lagReason) setLagReason(info.lagReason);
+            if (info?.spotlightIndex !== undefined) setSpotlightIndex(info.spotlightIndex);
+            if (info?.spotlightSubPhase) setSpotlightSubPhase(info.spotlightSubPhase);
           },
           onRankingUpdate: (sorted, teamsSorted) => {
             setRanking(sorted);
@@ -337,6 +343,8 @@ export default function ArmyMarchModal({
             phase={phase}
             chosenStudents={chosenStudents}
             lagReason={lagReason}
+            spotlightIndex={spotlightIndex}
+            spotlightSubPhase={spotlightSubPhase}
           />
 
           {/* THANH CHỌN NHANH 3 CHẾ ĐỘ (GÓC TRÁI TRÊN SÂN KHẤU) */}
