@@ -19,7 +19,66 @@ export const SELECTION_MODES = [
     shortLabel: '🏆 Về nhất thưởng',
     desc: 'Chiến sĩ bứt tốc về đỉnh núi đầu tiên cắm cờ nhận thưởng',
   },
+  {
+    id: 'team_4',
+    label: 'Hành quân 4 Tổ thi đua',
+    shortLabel: '🚩 4 Tổ thi đua',
+    desc: '4 Tổ của lớp thi đua theo màu cờ; Tổ về đỉnh đầu tiên mở câu hỏi cộng điểm cả Tổ',
+  },
 ];
+
+// Cấu hình 4 Tổ thi đua chuẩn màu cờ sắc nét (Đỏ - Xanh Dương - Vàng Cam - Xanh Ngọc)
+export const TEAM_GROUPS = [
+  {
+    id: 1,
+    name: 'Tổ 1',
+    flagLabel: 'Cờ Đỏ',
+    color: '#DC2626',
+    darkColor: '#991B1B',
+    lightBg: '#FEF2F2',
+    borderColor: '#FCA5A5',
+    badgeClass: 'bg-red-600 text-white',
+    ringClass: 'border-red-400',
+  },
+  {
+    id: 2,
+    name: 'Tổ 2',
+    flagLabel: 'Cờ Xanh Dương',
+    color: '#2563EB',
+    darkColor: '#1E3A8A',
+    lightBg: '#EFF6FF',
+    borderColor: '#93C5FD',
+    badgeClass: 'bg-blue-600 text-white',
+    ringClass: 'border-blue-400',
+  },
+  {
+    id: 3,
+    name: 'Tổ 3',
+    flagLabel: 'Cờ Vàng Cam',
+    color: '#D97706',
+    darkColor: '#92400E',
+    lightBg: '#FFFBEB',
+    borderColor: '#FCD34D',
+    badgeClass: 'bg-amber-600 text-white',
+    ringClass: 'border-amber-400',
+  },
+  {
+    id: 4,
+    name: 'Tổ 4',
+    flagLabel: 'Cờ Xanh Ngọc',
+    color: '#0D9488',
+    darkColor: '#115E59',
+    lightBg: '#F0FDFA',
+    borderColor: '#5EEAD4',
+    badgeClass: 'bg-teal-600 text-white',
+    ringClass: 'border-teal-400',
+  },
+];
+
+export const getTeamMeta = (teamId) => {
+  const num = Number(teamId);
+  return TEAM_GROUPS.find((t) => t.id === num) || TEAM_GROUPS[0];
+};
 
 export const WORLD_CONFIG = {
   START_X: 260,
@@ -169,13 +228,16 @@ export const resolveStudentGender = (student, fullName) => {
 
 // Lấy tên gọi ngắn gọn hiển thị trên thẻ tên (ví dụ: "Đặng Minh Triết" -> "Triết", trùng tên -> "Đức Anh")
 export const buildUniqueShortNames = (students = []) => {
-  const normalized = students.map((s) => {
+  const normalized = students.map((s, idx) => {
     const resolvedName = resolveStudentFullName(s);
+    const rawTeam = Number(s.team_group);
+    const teamGroup = rawTeam >= 1 && rawTeam <= 4 ? rawTeam : (idx % 4) + 1;
     return {
       ...s,
       name: resolvedName,
       full_name: resolvedName,
       gender: resolveStudentGender(s, resolvedName),
+      team_group: teamGroup,
     };
   });
 
@@ -217,4 +279,5 @@ export const SAMPLE_40_STUDENTS = [
   minus_points: 0,
   called_at: null,
   status: 'Present',
+  team_group: (idx % 4) + 1,
 }));

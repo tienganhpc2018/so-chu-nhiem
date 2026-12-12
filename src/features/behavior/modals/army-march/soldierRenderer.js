@@ -109,6 +109,76 @@ export function drawWavingVietnamFlag(ctx, poleX, poleBottomY, poleHeight, flagW
   ctx.restore();
 }
 
+// Vẽ lá cờ màu riêng cho Tổ trưởng trong chế độ Hành quân 4 Tổ thi đua
+export function drawWavingTeamFlag(
+  ctx,
+  poleX,
+  poleBottomY,
+  poleHeight,
+  flagW,
+  flagH,
+  time,
+  teamColor = '#DC2626',
+  teamLabel = 'T1',
+  windBoost = 1
+) {
+  ctx.save();
+
+  // Cán cờ tre
+  ctx.strokeStyle = '#6E4720';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(poleX, poleBottomY);
+  ctx.lineTo(poleX, poleBottomY - poleHeight);
+  ctx.stroke();
+
+  // Đầu tròn vàng
+  ctx.fillStyle = '#FDE047';
+  ctx.strokeStyle = '#78350F';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(poleX, poleBottomY - poleHeight - 1.5, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Lá cờ uốn lượn theo gió
+  const topY = poleBottomY - poleHeight + 1.5;
+  const segments = 10;
+  const stepX = flagW / segments;
+  const waveAmp = 2.8 * windBoost;
+
+  ctx.beginPath();
+  ctx.moveTo(poleX, topY);
+  for (let i = 1; i <= segments; i++) {
+    const t = i / segments;
+    const dy = Math.sin(time * 8.2 - t * 4.0) * waveAmp * t;
+    ctx.lineTo(poleX + i * stepX, topY + dy);
+  }
+  for (let i = segments; i >= 0; i--) {
+    const t = i / segments;
+    const dy = Math.sin(time * 8.2 - t * 4.0 + 0.3) * waveAmp * t;
+    ctx.lineTo(poleX + i * stepX, topY + flagH + dy);
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = teamColor;
+  ctx.fill();
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+
+  // Nhãn Tổ nổi bật trên lá cờ
+  const midWave = Math.sin(time * 8.2 - 2.0) * waveAmp * 0.5;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(teamLabel, poleX + flagW * 0.48, topY + flagH * 0.52 + midWave);
+
+  ctx.restore();
+}
+
 // Vẽ một chân có khớp đùi -> đầu gối -> cẳng chân -> dép cao su
 function drawArticulatedLeg(ctx, hipX, hipY, thighAngle, kneeBend, isBack = false) {
   const thighLen = 9.5;
@@ -214,6 +284,9 @@ export function drawChibiSoldier(ctx, soldier, footX, footY, time, opts = {}) {
     isCommander = false,
     isHoldingMap = false,
     isSelectedGlow = false,
+    teamColor = null,
+    isTeamLeader = false,
+    teamLabel = '',
   } = opts;
 
   const state = soldier.animState || 'march'; // 'idle' | 'salute' | 'march' | 'jump' | 'tired' | 'slip' | 'cry' | 'celebrate' | 'crawl' | 'drink'
@@ -727,6 +800,31 @@ export function drawChibiSoldier(ctx, soldier, footX, footY, time, opts = {}) {
     } else if (!soldier.flagPlanted) {
       drawWavingVietnamFlag(ctx, 11.5, hipY - 6, 42, 26, 17, time, isMoving ? 1.25 : 0.75);
     }
+  } else if (teamColor) {
+    // Băng tay màu cờ của Tổ trên vai chiến sĩ
+    ctx.fillStyle = teamColor;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-5.5, hipY - 12.5, 6.5, 3.8, 1.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tổ trưởng cầm lá cờ màu Tổ bay phần phật!
+    if (isTeamLeader) {
+      drawWavingTeamFlag(
+        ctx,
+        10.5,
+        hipY - 5,
+        35,
+        24,
+        14,
+        time,
+        teamColor,
+        teamLabel || `T${soldier.team_group || 1}`,
+        isMoving ? 1.25 : 0.75
+      );
+    }
   }
 
   ctx.restore();
@@ -861,8 +959,13 @@ export function drawSoldierNameplates(ctx, nameplateItems = []) {
     ctx.roundRect(rx + 1, ry + 2, box.w, box.h, 6);
     ctx.fill();
 
-    // Nền thẻ tên: vàng rực cho chiến sĩ đang được chú ý, đỏ tươi cho đồng đội
-    ctx.fillStyle = box.isHighlight ? '#FDE047' : '#DC2626';
+    // Nền thẻ tên: vàng rực cho chiến sĩ nổi bật, màu cờ Tổ khi thi đua 4 Tổ, hoặc đỏ tươi mặc định
+    const pillBg = box.isHighlight
+      ? '#FDE047'
+      : box.teamColor
+      ? box.teamColor
+      : '#DC2626';
+    ctx.fillStyle = pillBg;
     ctx.strokeStyle = box.isHighlight ? '#713F12' : '#FFFFFF';
     ctx.lineWidth = box.isHighlight ? 1.8 : 1.35;
     ctx.beginPath();

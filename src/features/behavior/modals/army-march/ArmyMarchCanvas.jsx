@@ -3,6 +3,7 @@ import {
   MARCH_ASSETS,
   getTerrainGroundY,
   getTerrainSlope,
+  getTeamMeta,
 } from './armyMarchConfig';
 import { renderMarchScenery, drawEnvironmentalEffects } from './sceneryRenderer';
 import {
@@ -195,27 +196,59 @@ export default function ArmyMarchCanvas({ simRef }) {
         drawList.sort((a, b) => a.sy - b.sy);
 
         const nameplates = [];
-        drawList.forEach((item) => {
-          const isHighlight =
-            item.entity.isChosen &&
-            (sim.phase === 'FINALE_RUN' ||
-              sim.phase === 'FINISHED' ||
-              item.entity.animState === 'tired');
+        const isSecretMode = sim.selectionMode === 'last_1' || sim.selectionMode === 'last_3';
+        const isRevealedPhase = sim.phase === 'FINALE_RUN' || sim.phase === 'FINISHED';
+        const isTeamMode = sim.selectionMode === 'team_4';
 
-          drawChibiSoldier(ctx, item.entity, item.sx, item.sy, sim.time, {
+        drawList.forEach((item) => {
+          const ent = item.entity;
+          // CHỐNG LỘ: Ở chế độ 1 hoặc 3 em về cuối, KHÔNG bật khung vàng/tên khi đang tụt lại trên đường!
+          // Chiến sĩ tụt lại sẽ ẩn thẻ tên và mờ dần vào sương mù, chỉ lộ diện khi Ống Nhòm soi ra!
+          const hideSecretLag =
+            !item.isCommander &&
+            isSecretMode &&
+            !isRevealedPhase &&
+            ent.isChosen &&
+            ent.isSecretlyLagging;
+
+          if (hideSecretLag) {
+            ctx.save();
+            ctx.globalAlpha = ent.secretOpacity ?? 0.35;
+            drawChibiSoldier(ctx, ent, item.sx, item.sy, sim.time, {
+              scale: item.scale,
+              slopeAngle: item.slope,
+              isCommander: false,
+              isSelectedGlow: false,
+            });
+            ctx.restore();
+            return;
+          }
+
+          const isHighlight =
+            !item.isCommander &&
+            ent.isChosen &&
+            (isRevealedPhase || (sim.selectionMode === 'first_1' && sim.phase === 'MARCH' && ent.x > 3600));
+
+          const teamMeta = isTeamMode && !item.isCommander ? getTeamMeta(ent.team_group) : null;
+
+          drawChibiSoldier(ctx, ent, item.sx, item.sy, sim.time, {
             scale: item.scale,
             slopeAngle: item.slope,
             isCommander: item.isCommander,
             isHoldingMap: item.isCommander && sim.isHoldingMap,
             isSelectedGlow: isHighlight,
+            teamColor: teamMeta?.color || null,
+            isTeamLeader: Boolean(isTeamMode && ent.isTeamLeader),
+            teamLabel: teamMeta ? `T${teamMeta.id}` : '',
           });
 
           if (!item.isCommander) {
             nameplates.push({
-              label: item.entity.shortName,
+              label: ent.shortName,
               anchorX: item.sx,
-              anchorY: item.sy - 62 * item.scale + (item.entity.jumpY || 0),
+              anchorY: item.sy - 62 * item.scale + (ent.jumpY || 0),
               isHighlight,
+              teamColor: teamMeta?.color || null,
             });
           }
         });

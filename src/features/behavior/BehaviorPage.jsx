@@ -978,6 +978,51 @@ export const BehaviorPage = ({
             }
           }
         }}
+        onAwardTeam={async (memberIds, points, teamName) => {
+          if (!Array.isArray(memberIds) || memberIds.length === 0) return;
+          const idSet = new Set(memberIds);
+          const reason = `Thưởng ${teamName} về nhất Bộ Đội Hành Quân`;
+
+          // Cập nhật điểm đồng loạt cho toàn bộ thành viên của Tổ trong Sổ Nề Nếp
+          const updated = students.map((st) =>
+            idSet.has(st.id)
+              ? { ...st, plus_points: (st.plus_points || 0) + points }
+              : st
+          );
+          updateStudentsState(updated);
+
+          // Đồng bộ Supabase cho các thành viên có UUID hợp lệ
+          if (currentClass?.id) {
+            const uuidRegex =
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const dbTargets = updated.filter(
+              (st) => idSet.has(st.id) && uuidRegex.test(String(st.id || ''))
+            );
+            if (dbTargets.length > 0) {
+              try {
+                await Promise.allSettled([
+                  ...dbTargets.map((st) =>
+                    supabase
+                      .from('students')
+                      .update({ total_stars: st.plus_points || 0 })
+                      .eq('id', st.id)
+                  ),
+                  supabase.from('point_history').insert(
+                    dbTargets.map((st) => ({
+                      student_id: st.id,
+                      class_id: currentClass.id,
+                      points_changed: points,
+                      reason,
+                      action_type: 'add',
+                    }))
+                  ),
+                ]);
+              } catch (err) {
+                console.error('Lỗi đồng bộ điểm cả Tổ Bộ Đội Hành Quân:', err);
+              }
+            }
+          }
+        }}
       />
 
     </div>

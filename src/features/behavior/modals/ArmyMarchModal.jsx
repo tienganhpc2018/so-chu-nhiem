@@ -19,6 +19,7 @@ import ArmyMarchCutsceneOverlay from './army-march/ArmyMarchCutsceneOverlay';
 import ArmyMarchLeaderboard from './army-march/ArmyMarchLeaderboard';
 import ArmyMarchWinnerModal from './army-march/ArmyMarchWinnerModal';
 import ArmyMarchStudentModal from './army-march/ArmyMarchStudentModal';
+import ArmyMarchQuickQuizModal from './army-march/ArmyMarchQuickQuizModal';
 
 export default function ArmyMarchModal({
   isOpen,
@@ -30,19 +31,23 @@ export default function ArmyMarchModal({
   calledStudentIds = [],
   onSelectClass,
   onAwardStudent,
+  onAwardTeam,
   onMarkCalled,
 }) {
   const containerRef = useRef(null);
   const simRef = useRef(null);
 
-  const [selectionMode, setSelectionMode] = useState('last_1'); // 'last_1' | 'last_3' | 'first_1'
+  const [selectionMode, setSelectionMode] = useState('last_1'); // 'last_1' | 'last_3' | 'first_1' | 'team_4'
   const [roster, setRoster] = useState([]);
   const [excludedIds, setExcludedIds] = useState([]);
   const [calledIds, setCalledIds] = useState([]);
   const [ranking, setRanking] = useState([]);
+  const [teamRanking, setTeamRanking] = useState([]);
   const [phase, setPhase] = useState('READY');
   const [chosenStudents, setChosenStudents] = useState([]);
+  const [winningTeam, setWinningTeam] = useState(null);
   const [isWinnerCardVisible, setIsWinnerCardVisible] = useState(false);
+  const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [subtitle, setSubtitle] = useState('');
   const [eventToasts, setEventToasts] = useState([]);
 
@@ -106,12 +111,14 @@ export default function ArmyMarchModal({
     onClose?.();
   }, [onClose]);
 
-  // Nhấn phím Esc CHỈ ẩn bảng thông báo / hộp thoại (không tự thoát game đột ngột)
+  // Nhấn phím Esc CHỈ ẩn bảng thông báo / câu hỏi / hộp thoại (không tự thoát game đột ngột)
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && !document.fullscreenElement) {
-        if (isStudentModalOpen) {
+        if (isQuizModalOpen) {
+          setIsQuizModalOpen(false);
+        } else if (isStudentModalOpen) {
           setIsStudentModalOpen(false);
         } else if (isWinnerCardVisible) {
           setIsWinnerCardVisible(false);
@@ -120,7 +127,7 @@ export default function ArmyMarchModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, isStudentModalOpen, isWinnerCardVisible]);
+  }, [isOpen, isQuizModalOpen, isStudentModalOpen, isWinnerCardVisible]);
 
   // Chuẩn bị đội hình sẵn sàng (autoStart = false khi mới mở game để KHÔNG tự chạy)
   const prepareRound = useCallback(
@@ -135,7 +142,9 @@ export default function ArmyMarchModal({
       marchAudio.stopAll();
       setEventToasts([]);
       setChosenStudents([]);
+      setWinningTeam(null);
       setIsWinnerCardVisible(false);
+      setIsQuizModalOpen(false);
 
       const sim = new ArmyMarchSimulation(
         effectiveList,
@@ -143,9 +152,11 @@ export default function ArmyMarchModal({
           onPhaseChange: (nextPhase, info) => {
             setPhase(nextPhase);
             if (info?.chosenStudents) setChosenStudents(info.chosenStudents);
+            if (info?.winningTeam !== undefined) setWinningTeam(info.winningTeam);
           },
-          onRankingUpdate: (sorted) => {
+          onRankingUpdate: (sorted, teamsSorted) => {
             setRanking(sorted);
+            if (teamsSorted) setTeamRanking(teamsSorted);
           },
           onSubtitleChange: (text) => {
             setSubtitle(text);
@@ -156,22 +167,26 @@ export default function ArmyMarchModal({
               { id: Date.now() + Math.random(), text: msg },
             ]);
           },
-          onFinished: (winners) => {
+          onFinished: (winners, finishedMode, teamMeta) => {
             const list = Array.isArray(winners) ? winners : winners ? [winners] : [];
             setChosenStudents(list);
+            if (teamMeta) setWinningTeam(teamMeta);
             setIsWinnerCardVisible(true);
 
-            list.forEach((winner) => {
-              setCalledIds((prev) =>
-                prev.includes(winner.id) ? prev : [...prev, winner.id]
-              );
-              if (
-                !String(winner.id).startsWith('sample-') &&
-                !String(winner.id).startsWith('custom-')
-              ) {
-                onMarkCalled?.(winner.id);
-              }
-            });
+            // Chế độ 4 Tổ không trừ lượt gọi cá nhân; chỉ ghi nhận called_at ở chế độ gọi cá nhân/nhóm 3
+            if (finishedMode !== 'team_4') {
+              list.forEach((winner) => {
+                setCalledIds((prev) =>
+                  prev.includes(winner.id) ? prev : [...prev, winner.id]
+                );
+                if (
+                  !String(winner.id).startsWith('sample-') &&
+                  !String(winner.id).startsWith('custom-')
+                ) {
+                  onMarkCalled?.(winner.id);
+                }
+              });
+            }
           },
         },
         { selectionMode: targetMode, autoStart }
@@ -179,6 +194,7 @@ export default function ArmyMarchModal({
 
       simRef.current = sim;
       setRanking(sim.getSortedRanking());
+      setTeamRanking(sim.getTeamRanking());
       setSubtitle(sim.subtitle || '');
       if (autoStart) {
         setPhase('INTRO');
@@ -267,6 +283,15 @@ export default function ArmyMarchModal({
     }
   };
 
+  const handleAwardWholeTeam = (teamMembers, pts, teamMeta) => {
+    const validIds = (teamMembers || [])
+      .map((s) => s.id)
+      .filter((id) => !String(id).startsWith('sample-') && !String(id).startsWith('custom-'));
+    if (validIds.length > 0) {
+      onAwardTeam?.(validIds, pts, teamMeta?.name || 'Tổ chiến thắng');
+    }
+  };
+
   if (!isOpen) return null;
 
   const isCutscene =
@@ -275,11 +300,8 @@ export default function ArmyMarchModal({
     phase === 'CUTSCENE_SANDAL' ||
     phase === 'CUTSCENE_CRY';
 
-  const highlightChosenInBoard =
-    phase === 'SUMMIT_COUNT' ||
-    isCutscene ||
-    phase === 'FINALE_RUN' ||
-    phase === 'FINISHED';
+  // CHỐNG LỘ: Chỉ tô nổi bật trên Bảng Hành Quân SAU KHI ống nhòm đã soi ra (FINALE_RUN / FINISHED)
+  const highlightChosenInBoard = phase === 'FINALE_RUN' || phase === 'FINISHED';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-1 sm:p-3">
@@ -295,6 +317,8 @@ export default function ArmyMarchModal({
         {!isCutscene && (
           <ArmyMarchLeaderboard
             ranking={ranking}
+            teamRanking={teamRanking}
+            selectionMode={selectionMode}
             highlightLast={highlightChosenInBoard}
             classLabel={classLabel}
             calledCount={calledIds.length}
@@ -510,7 +534,7 @@ export default function ArmyMarchModal({
           )}
 
           {/* THANH HÀNH ĐỘNG NHANH KHI THẦY ĐÃ TẮT BẢNG THÔNG BÁO KẾT QUẢ (VẪN Ở TRONG GAME) */}
-          {phase === 'FINISHED' && !isWinnerCardVisible && (
+          {phase === 'FINISHED' && !isWinnerCardVisible && !isQuizModalOpen && (
             <div className="absolute bottom-4 inset-x-4 z-30 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -518,6 +542,13 @@ export default function ArmyMarchModal({
                 className="px-4 py-2 rounded-full bg-white/95 hover:bg-white text-emerald-950 font-black text-xs shadow-xl border border-emerald-300 transition cursor-pointer"
               >
                 📋 Mở lại bảng kết quả
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsQuizModalOpen(true)}
+                className="px-4 py-2 rounded-full bg-sky-600 hover:bg-sky-500 text-white font-black text-xs shadow-xl border border-sky-300 transition cursor-pointer"
+              >
+                📝 Mở câu hỏi trắc nghiệm
               </button>
               <button
                 type="button"
@@ -530,18 +561,32 @@ export default function ArmyMarchModal({
             </div>
           )}
 
-          {/* MODAL KẾT QUẢ CHIẾN SĨ NHẬN NHIỆM VỤ / QUÁN QUÂN VỀ NHẤT */}
-          {phase === 'FINISHED' && isWinnerCardVisible && (
+          {/* MODAL KẾT QUẢ CHIẾN SĨ NHẬN NHIỆM VỤ / QUÁN QUÂN VỀ NHẤT / 4 TỔ THI ĐUA */}
+          {phase === 'FINISHED' && isWinnerCardVisible && !isQuizModalOpen && (
             <ArmyMarchWinnerModal
               students={chosenStudents}
               selectionMode={selectionMode}
+              winningTeam={winningTeam}
               onPlayAgain={handlePlayAgain}
               onRestAndPlayAgain={handleRestAndPlayAgain}
               onEditList={() => setIsStudentModalOpen(true)}
               onAwardBonus={handleAwardBonus}
+              onAwardTeam={handleAwardWholeTeam}
+              onOpenQuiz={() => setIsQuizModalOpen(true)}
               onDismiss={() => setIsWinnerCardVisible(false)}
             />
           )}
+
+          {/* THẺ CÂU HỎI TRẮC NGHIỆM NHANH TRÊN ĐỈNH NÚI */}
+          <ArmyMarchQuickQuizModal
+            isOpen={isQuizModalOpen}
+            onClose={() => setIsQuizModalOpen(false)}
+            selectionMode={selectionMode}
+            winningTeam={winningTeam}
+            targetStudents={chosenStudents}
+            onAwardSingle={handleAwardBonus}
+            onAwardTeam={handleAwardWholeTeam}
+          />
         </div>
       </div>
 

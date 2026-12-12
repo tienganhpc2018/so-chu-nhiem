@@ -50,6 +50,7 @@ export default function ArmyMarchStudentModal({
       minus_points: 0,
       called_at: null,
       status: 'Present',
+      team_group: (i % 4) + 1,
     }));
     onApplyCustomList(customList);
     setPasteText('');
@@ -88,7 +89,7 @@ export default function ArmyMarchStudentModal({
             <div className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">
               Chọn chế độ chọn học sinh:
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {SELECTION_MODES.map((m) => {
                 const active = selectionMode === m.id;
                 return (

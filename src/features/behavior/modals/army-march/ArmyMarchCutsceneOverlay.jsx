@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MARCH_ASSETS, resolveStudentFullName } from './armyMarchConfig';
 import { drawChibiSoldier, drawSoldierNameplates } from './soldierRenderer';
+import { marchAudio } from './marchAudioEngine';
 
 function BinocularSearchCanvas({ students = [] }) {
   const canvasRef = useRef(null);
@@ -9,13 +10,17 @@ function BinocularSearchCanvas({ students = [] }) {
 
   const targets = students.length > 0 ? students : [{ name: 'Chiến sĩ', shortName: 'Chiến sĩ', gender: 'male' }];
   const isGroup = targets.length > 1;
+  const REVEAL_AT = 1.45; // 1.45s đầu rà ống nhòm tìm kiếm, sau đó mới PHÓNG TO lộ diện tên gây bất ngờ!
 
   useEffect(() => {
     const img = new Image();
     img.src = MARCH_ASSETS.cutsceneTrail;
     trailImgRef.current = img;
 
-    const timer = setTimeout(() => setSpotted(true), 1750);
+    const timer = setTimeout(() => {
+      setSpotted(true);
+      marchAudio.playBinocularSting();
+    }, REVEAL_AT * 1000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -51,11 +56,13 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, w, h);
 
-      const searchT = Math.min(1, elapsed / 1.75);
+      const searchT = Math.min(1, elapsed / REVEAL_AT);
       const easeT = searchT < 0.5 ? 2 * searchT * searchT : 1 - Math.pow(-2 * searchT + 2, 2) / 2;
-      const panX = (0.35 - easeT * 0.35) * w * 0.28 + Math.sin(elapsed * 2.4) * (1 - searchT) * 18;
-      const panY = (0.28 - easeT * 0.28) * h * 0.22;
-      const zoom = 1.15 + (elapsed > 1.75 ? Math.min(0.16, (elapsed - 1.75) * 0.2) : 0);
+      // Ống nhòm lia từ phải sang trái qua tán rừng rồi khóa chặt mục tiêu lúc REVEAL_AT
+      const panX = (0.42 - easeT * 0.42) * w * 0.45 + Math.sin(elapsed * 3.1) * (1 - searchT) * 24;
+      const panY = (0.22 - easeT * 0.22) * h * 0.24;
+      const postReveal = Math.max(0, elapsed - REVEAL_AT);
+      const zoom = 1.12 + (postReveal > 0 ? Math.min(0.24, postReveal * 0.32) : 0);
 
       // Vùng cắt ống nhòm 2 vòng tròn tối
       ctx.save();
@@ -85,40 +92,51 @@ function BinocularSearchCanvas({ students = [] }) {
         ctx.fillRect(0, 0, w, h);
       }
 
-      // Vẽ 1 hoặc 3 chiến sĩ đang tụt lại trên đường rừng
-      const baseScale = Math.min(isGroup ? 1.18 : 1.45, h / (isGroup ? 430 : 370));
-      const plates = [];
+      // CHỈ LỘ DIỆN RÕ RÀNG 1 HOẶC 3 CHIẾN SĨ & THẺ TÊN KHI ỐNG NHÒM RÀ TRÚNG (elapsed >= REVEAL_AT - 0.15)
+      if (elapsed >= REVEAL_AT - 0.12) {
+        const revealAlpha = Math.min(1, (elapsed - (REVEAL_AT - 0.12)) * 5.5);
+        const baseScale = Math.min(isGroup ? 1.2 : 1.48, h / (isGroup ? 420 : 360));
+        const plates = [];
 
-      targets.forEach((st, idx) => {
-        const offsetX = isGroup ? (idx - (targets.length - 1) / 2) * 74 : 0;
-        const offsetY = isGroup ? (idx % 2 === 0 ? -8 : 14) : 0;
-        const sx = w * 0.48 + offsetX;
-        const sy = h * 0.56 + offsetY;
+        ctx.save();
+        ctx.globalAlpha = revealAlpha;
+        targets.forEach((st, idx) => {
+          const offsetX = isGroup ? (idx - (targets.length - 1) / 2) * 86 : 0;
+          const offsetY = isGroup ? (idx % 2 === 0 ? -8 : 14) : 0;
+          const sx = w * 0.5 + offsetX;
+          const sy = h * 0.55 + offsetY;
 
-        drawChibiSoldier(
-          ctx,
-          {
-            animState: 'tired',
-            facing: 1,
-            stridePhase: elapsed * 3.8 + idx * 1.4,
-            gender: st.gender || 'male',
-            seed: 7 + idx * 3,
-          },
-          sx,
-          sy,
-          elapsed,
-          { scale: baseScale, slopeAngle: -0.1, isSelectedGlow: true }
-        );
+          drawChibiSoldier(
+            ctx,
+            {
+              animState: 'tired',
+              facing: 1,
+              stridePhase: elapsed * 3.8 + idx * 1.4,
+              gender: st.gender || 'male',
+              seed: 7 + idx * 3,
+            },
+            sx,
+            sy,
+            elapsed,
+            { scale: baseScale, slopeAngle: -0.1, isSelectedGlow: true }
+          );
 
-        plates.push({
-          label: st.shortName || resolveStudentFullName(st),
-          anchorX: sx,
-          anchorY: sy - 74 * baseScale,
-          isHighlight: true,
+          // Chỉ bật thẻ tên vàng đúng lúc ống nhòm khóa trúng -> Cả lớp Ồ LÊN!
+          if (elapsed >= REVEAL_AT) {
+            plates.push({
+              label: st.shortName || resolveStudentFullName(st),
+              anchorX: sx,
+              anchorY: sy - 74 * baseScale,
+              isHighlight: true,
+            });
+          }
         });
-      });
 
-      drawSoldierNameplates(ctx, plates);
+        if (plates.length > 0) {
+          drawSoldierNameplates(ctx, plates);
+        }
+        ctx.restore();
+      }
       ctx.restore();
 
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, lensR * 0.65, w * 0.5, h * 0.5, lensR * 1.6);
@@ -128,22 +146,39 @@ function BinocularSearchCanvas({ students = [] }) {
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = elapsed >= REVEAL_AT ? 'rgba(250, 204, 21, 0.7)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = elapsed >= REVEAL_AT ? 2.0 : 1.2;
       ctx.beginPath();
-      ctx.moveTo(w * 0.5 - 24, h * 0.5);
-      ctx.lineTo(w * 0.5 + 24, h * 0.5);
-      ctx.moveTo(w * 0.5, h * 0.5 - 24);
-      ctx.lineTo(w * 0.5, h * 0.5 + 24);
+      ctx.moveTo(w * 0.5 - 28, h * 0.5);
+      ctx.lineTo(w * 0.5 + 28, h * 0.5);
+      ctx.moveTo(w * 0.5, h * 0.5 - 28);
+      ctx.lineTo(w * 0.5, h * 0.5 + 28);
       ctx.stroke();
       ctx.restore();
 
-      if (elapsed > 1.75) {
-        const pop = Math.min(1, (elapsed - 1.75) * 4.5);
+      if (elapsed < REVEAL_AT) {
+        // Đang rà ống nhòm tìm kiếm — giữ hồi hộp tối đa!
+        ctx.save();
+        ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineJoin = 'round';
+        const dots = '.'.repeat((Math.floor(elapsed * 4) % 3) + 1);
+        const searchMsg = isGroup
+          ? `🔍 Đang soi tìm ${targets.length} đồng chí bị tụt lại${dots}`
+          : `🔍 Đang soi tìm đồng chí bị tụt lại${dots}`;
+        ctx.strokeText(searchMsg, w * 0.5, h * 0.84);
+        ctx.fillStyle = '#E2E8F0';
+        ctx.fillText(searchMsg, w * 0.5, h * 0.84);
+        ctx.restore();
+      } else {
+        const pop = Math.min(1, (elapsed - REVEAL_AT) * 4.5);
         ctx.save();
         ctx.translate(w * 0.5, h * 0.78);
         ctx.scale(0.7 + pop * 0.3, 0.7 + pop * 0.3);
-        ctx.font = '900 40px "Segoe UI", system-ui, sans-serif';
+        ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 8;
@@ -169,7 +204,18 @@ function BinocularSearchCanvas({ students = [] }) {
   return (
     <div className="relative w-full h-full">
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {spotted && <div className="sr-only">Đã tìm thấy chiến sĩ tụt lại</div>}
+      {spotted && (
+        <div className="absolute bottom-5 inset-x-0 flex flex-wrap justify-center gap-2 px-4 pointer-events-none animate-fade-in">
+          {targets.map((st, idx) => (
+            <div
+              key={st.id || idx}
+              className="px-5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-black text-base sm:text-xl border-2 border-slate-900 shadow-2xl"
+            >
+              🎯 {resolveStudentFullName(st)}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

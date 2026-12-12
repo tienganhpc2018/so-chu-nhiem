@@ -8,14 +8,17 @@
 
 import {
   WORLD_CONFIG,
+  TEAM_GROUPS,
+  getTeamMeta,
   buildUniqueShortNames,
   getTerrainGroundY,
 } from './armyMarchConfig.js';
 import { marchAudio } from './marchAudioEngine.js';
 
-// Bộ nhớ xoay vòng sự kiện để chơi nhiều tiết liền không bị lặp kịch bản y hệt
+// Bộ nhớ xoay vòng sự kiện & Tổ thắng để chơi nhiều tiết liền không bị lặp
 let lastZone1Event = null;
 let lastZone2Event = null;
+let lastWinningTeamId = null;
 
 function pickNonRepeating(options, lastUsed) {
   const candidates = options.filter((o) => o !== lastUsed);
@@ -45,12 +48,29 @@ function pickFairStudents(allStudents, count) {
 export class ArmyMarchSimulation {
   constructor(students, callbacks = {}, options = {}) {
     this.callbacks = callbacks;
-    this.selectionMode = options.selectionMode || 'last_1'; // 'last_1' | 'last_3' | 'first_1'
+    this.selectionMode = options.selectionMode || 'last_1'; // 'last_1' | 'last_3' | 'first_1' | 'team_4'
     this.rawStudents = buildUniqueShortNames(students);
 
-    const pickCount = this.selectionMode === 'last_3' ? 3 : 1;
-    this.chosenStudents = pickFairStudents(this.rawStudents, pickCount);
-    this.chosenStudent = this.chosenStudents[0] || this.rawStudents[0];
+    this.winningTeamId = null;
+    this.winningTeamMeta = null;
+
+    if (this.selectionMode === 'team_4') {
+      const availableTeamIds = Array.from(
+        new Set(this.rawStudents.map((s) => Number(s.team_group) || 1))
+      ).sort((a, b) => a - b);
+      const pool = availableTeamIds.length > 0 ? availableTeamIds : [1];
+      this.winningTeamId = pickNonRepeating(pool, lastWinningTeamId);
+      lastWinningTeamId = this.winningTeamId;
+      this.winningTeamMeta = getTeamMeta(this.winningTeamId);
+      this.chosenStudents = this.rawStudents.filter(
+        (s) => Number(s.team_group) === this.winningTeamId
+      );
+      this.chosenStudent = this.chosenStudents[0] || this.rawStudents[0];
+    } else {
+      const pickCount = this.selectionMode === 'last_3' ? 3 : 1;
+      this.chosenStudents = pickFairStudents(this.rawStudents, pickCount);
+      this.chosenStudent = this.chosenStudents[0] || this.rawStudents[0];
+    }
     const chosenIdSet = new Set(this.chosenStudents.map((s) => s.id));
 
     // Xoay vòng 3 sự kiện vùng 1 & 4 sự kiện vùng 2 để nhiều lượt liên tiếp luôn mới mẻ
@@ -98,12 +118,14 @@ export class ArmyMarchSimulation {
     this.monkeys = [];
 
     // Phụ đề mở màn phù hợp từng chế độ
-    if (this.selectionMode === 'first_1') {
+    if (this.selectionMode === 'team_4') {
+      this.subtitle = `4 Tổ thi đua hành quân (${this.rawStudents.length} chiến sĩ). Tổ nào về đỉnh ĐẦU TIÊN sẽ cắm cờ & trả lời câu hỏi cộng sao cả Tổ!`;
+    } else if (this.selectionMode === 'first_1') {
       this.subtitle = `Lớp có ${this.rawStudents.length} chiến sĩ. Ai về đỉnh núi ĐẦU TIÊN sẽ nhận phần thưởng vinh quang!`;
     } else if (this.selectionMode === 'last_3') {
-      this.subtitle = `Lớp có ${this.rawStudents.length} chiến sĩ. 3 chiến sĩ về đỉnh núi sau cùng sẽ cùng nhận nhiệm vụ lên bảng!`;
+      this.subtitle = `Lớp có ${this.rawStudents.length} chiến sĩ. 3 chiến sĩ về đỉnh núi sau cùng sẽ được Ống Nhòm soi ra đầy bất ngờ!`;
     } else {
-      this.subtitle = `Lớp có ${this.rawStudents.length} chiến sĩ. Ai về đỉnh núi sau cùng thì nhận nhiệm vụ lên bảng!`;
+      this.subtitle = `Lớp có ${this.rawStudents.length} chiến sĩ. Ai về đỉnh núi sau cùng sẽ được Ống Nhòm soi ra đầy bất ngờ!`;
     }
 
     // Mốc kích hoạt các sự kiện 1 lần duy nhất
@@ -160,18 +182,36 @@ export class ArmyMarchSimulation {
       seed: 0.5,
     };
 
-    // Khởi tạo đội hình toàn bộ học sinh (4 làn chiều sâu cho lớp đông 40 HS)
+    // Khởi tạo đội hình toàn bộ học sinh (4 làn theo 4 Tổ nếu là team_4, hoặc 4 làn chiều sâu cho lớp đông 40 HS)
     const total = this.rawStudents.length;
-    const lanes = total > 24 ? 4 : total > 12 ? 3 : 2;
+    const isTeamMode = this.selectionMode === 'team_4';
+    const lanes = isTeamMode ? 4 : total > 24 ? 4 : total > 12 ? 3 : 2;
     const cols = Math.ceil(total / lanes);
     const horizontalSpan = Math.min(540, Math.max(210, cols * 54));
 
+    // Đếm vị trí cột riêng trong từng tổ để xếp đội hình 4 Tổ song song cực đẹp
+    const teamColTracker = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    const teamTotals = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    this.rawStudents.forEach((s) => {
+      const tid = Number(s.team_group) || 1;
+      teamTotals[tid] = (teamTotals[tid] || 0) + 1;
+    });
+
     let chosenRankIdx = 0;
     this.soldiers = this.rawStudents.map((st, idx) => {
-      const laneIdx = idx % lanes;
-      const colIdx = Math.floor(idx / lanes);
+      const tid = Number(st.team_group) || 1;
+      const laneIdx = isTeamMode ? (tid - 1) % 4 : idx % lanes;
+      const myTeamPos = teamColTracker[tid]++;
+      const teamSize = Math.max(1, teamTotals[tid] || 1);
+      const colIdx = isTeamMode ? myTeamPos : Math.floor(idx / lanes);
       const laneNorm = lanes > 1 ? laneIdx / (lanes - 1) : 0.5;
-      const xSpacing = cols > 1 ? horizontalSpan / (cols - 1) : 0;
+      const xSpacing = isTeamMode
+        ? teamSize > 1
+          ? Math.min(460, teamSize * 46) / (teamSize - 1)
+          : 0
+        : cols > 1
+        ? horizontalSpan / (cols - 1)
+        : 0;
 
       const staggerX = (laneIdx % 2) * 18 + (Math.random() - 0.5) * 8;
       const startX =
@@ -182,16 +222,22 @@ export class ArmyMarchSimulation {
 
       const isChosen = chosenIdSet.has(st.id);
       const myChosenSlot = isChosen ? chosenRankIdx++ : -1;
+      // Tổ trưởng là chiến sĩ đứng đầu hàng của mỗi Tổ
+      const isTeamLeader = isTeamMode && myTeamPos === teamSize - 1;
 
       let summitTargetX =
         WORLD_CONFIG.SUMMIT_START_X +
         110 +
-        (colIdx / Math.max(1, cols - 1)) * Math.min(410, cols * 42) +
+        (colIdx / Math.max(1, (isTeamMode ? teamSize : cols) - 1)) * Math.min(410, cols * 42) +
         (laneIdx % 2) * 15;
       let laneOffsetY = -13 + laneNorm * 26;
 
       if (isChosen) {
-        if (this.selectionMode === 'first_1') {
+        if (this.selectionMode === 'team_4') {
+          // Tổ Quán Quân đứng rạng rỡ phía trước sát lá cờ Tổ quốc trên đỉnh núi!
+          const slotFrac = teamSize > 1 ? myTeamPos / (teamSize - 1) : 1;
+          summitTargetX = WORLD_CONFIG.FLAG_X - 245 + slotFrac * 175;
+        } else if (this.selectionMode === 'first_1') {
           // Quán quân về nhất đứng trang trọng ngay cạnh lá cờ Việt Nam!
           summitTargetX = WORLD_CONFIG.FLAG_X - 78;
           laneOffsetY = 8;
@@ -200,13 +246,21 @@ export class ArmyMarchSimulation {
           summitTargetX = WORLD_CONFIG.SUMMIT_START_X + 26 + myChosenSlot * 42;
           laneOffsetY = 6 + (myChosenSlot % 2) * 10;
         }
+      } else if (isTeamMode) {
+        // 3 Tổ còn lại đứng gọn bên trái Tổ Quán Quân trên đỉnh núi
+        const slotFrac = teamSize > 1 ? myTeamPos / (teamSize - 1) : 0.5;
+        summitTargetX = WORLD_CONFIG.SUMMIT_START_X + 55 + slotFrac * 260;
       }
 
       return {
         ...st,
         isChosen,
+        isTeamLeader,
         chosenSlot: myChosenSlot,
         x: startX,
+        displayX: startX, // Tọa độ ảo cho bảng xếp hạng nhằm giữ bí mật chế độ 1/3 về cuối
+        isSecretlyLagging: false,
+        secretOpacity: 1,
         laneIdx,
         laneOffsetY,
         depthScale: (isLargeClass ? 0.84 : 0.9) + laneNorm * 0.13,
@@ -243,6 +297,7 @@ export class ArmyMarchSimulation {
       selectionMode: this.selectionMode,
       chosenStudent: this.chosenStudent,
       chosenStudents: this.chosenStudents,
+      winningTeam: this.winningTeamMeta,
       totalCount: this.soldiers.length,
     });
   }
@@ -256,18 +311,83 @@ export class ArmyMarchSimulation {
     this.commanderSpeech = 'Toàn đội chú ý! Mục tiêu: đỉnh núi phía trước!';
   }
 
+  getTeamRanking() {
+    return TEAM_GROUPS.map((meta) => {
+      const members = this.soldiers.filter((s) => Number(s.team_group) === meta.id);
+      const count = members.length;
+      const avgX = count > 0 ? members.reduce((sum, s) => sum + s.x, 0) / count : 0;
+      const leadX = count > 0 ? Math.max(...members.map((s) => s.x)) : 0;
+      const scoreX = avgX * 0.65 + leadX * 0.35;
+      const progress =
+        count > 0
+          ? Math.max(0, Math.min(100, Math.round((scoreX / WORLD_CONFIG.SUMMIT_START_X) * 100)))
+          : 0;
+      return {
+        ...meta,
+        memberCount: count,
+        scoreX,
+        progress,
+        isWinningTeam: this.winningTeamId === meta.id,
+      };
+    })
+      .filter((t) => t.memberCount > 0)
+      .sort((a, b) => b.scoreX - a.scoreX)
+      .map((t, idx) => ({ ...t, rank: idx + 1 }));
+  }
+
   getSortedRanking() {
+    const isSecretMode = this.selectionMode === 'last_1' || this.selectionMode === 'last_3';
+    const isBeforeReveal =
+      this.phase === 'READY' ||
+      this.phase === 'INTRO' ||
+      this.phase === 'MARCH' ||
+      this.phase === 'SUMMIT_COUNT' ||
+      this.phase === 'CUTSCENE_BINOCULARS';
+
+    // CHỐNG LỘ: Khi đang đếm quân / chuẩn bị soi ống nhòm, ẩn tên 1 hoặc 3 bạn tụt lại bằng thẻ "❓ Bí mật..."
+    if (isSecretMode && (this.phase === 'SUMMIT_COUNT' || this.phase === 'CUTSCENE_BINOCULARS')) {
+      const arrived = this.soldiers
+        .filter((s) => !s.isChosen)
+        .sort((a, b) => b.x - a.x)
+        .map((s, idx) => ({
+          id: s.id,
+          name: s.name,
+          shortName: s.shortName,
+          team_group: s.team_group,
+          rank: idx + 1,
+          isChosen: false,
+          isMystery: false,
+          progress: 100,
+        }));
+
+      const mysteryRows = this.chosenStudents.map((_, mIdx) => ({
+        id: `mystery-slot-${mIdx}`,
+        name: 'Bí mật...',
+        shortName: '❓ Đang bị bỏ lại...',
+        rank: arrived.length + mIdx + 1,
+        isChosen: true,
+        isMystery: true,
+        progress: 65,
+      }));
+      return [...arrived, ...mysteryRows];
+    }
+
+    // Trong lúc đang MARCH ở chế độ 1/3 về cuối, sắp theo displayX để HS tụt lại KHÔNG tụt xuống đáy bảng làm lộ tên!
+    const sortKey = isSecretMode && isBeforeReveal ? 'displayX' : 'x';
+
     return [...this.soldiers]
-      .sort((a, b) => b.x - a.x)
+      .sort((a, b) => (b[sortKey] ?? b.x) - (a[sortKey] ?? a.x))
       .map((s, idx) => ({
         id: s.id,
         name: s.name,
         shortName: s.shortName,
+        team_group: s.team_group,
         rank: idx + 1,
         isChosen: s.isChosen,
+        isMystery: false,
         progress: Math.max(
           0,
-          Math.min(100, Math.round((s.x / WORLD_CONFIG.SUMMIT_START_X) * 100))
+          Math.min(100, Math.round(((s[sortKey] ?? s.x) / WORLD_CONFIG.SUMMIT_START_X) * 100))
         ),
       }));
   }
@@ -305,7 +425,7 @@ export class ArmyMarchSimulation {
         }
         break;
       case 'CUTSCENE_SEARCH':
-        if (this.phaseTimer >= 3.2) {
+        if (this.phaseTimer >= 3.85) {
           marchAudio.playSandalSnap();
           this._enterPhase('CUTSCENE_SANDAL');
         }
@@ -336,7 +456,7 @@ export class ArmyMarchSimulation {
 
     if (this.time - this.lastLeaderboardPush >= 0.22) {
       this.lastLeaderboardPush = this.time;
-      this.callbacks.onRankingUpdate?.(this.getSortedRanking());
+      this.callbacks.onRankingUpdate?.(this.getSortedRanking(), this.getTeamRanking());
     }
   }
 
@@ -354,7 +474,9 @@ export class ArmyMarchSimulation {
       this.triggered.introLine2 = true;
       this.showTitleCard = false;
       this.commanderSpeech =
-        this.selectionMode === 'first_1'
+        this.selectionMode === 'team_4'
+          ? '4 Tổ thi đua! Tổ nào lên đỉnh ĐẦU TIÊN sẽ giành cờ chiến thắng!'
+          : this.selectionMode === 'first_1'
           ? 'Ai về đỉnh núi ĐẦU TIÊN... nhận phần thưởng!'
           : this.selectionMode === 'last_3'
           ? '3 bạn về sau cùng... cùng nhận nhiệm vụ lên bảng!'
@@ -586,17 +708,21 @@ export class ArmyMarchSimulation {
       }, 1800);
     }
 
-    // Phụ đề leo dốc theo chế độ chọn
+    // Phụ đề leo dốc theo chế độ chọn (KHÔNG bao giờ lộ tên khi chọn 1/3 em về cuối!)
     if (leadX >= WORLD_CONFIG.UPHILL_START_X + 100 && !this.triggered.lagNotice) {
       this.triggered.lagNotice = true;
-      if (this.selectionMode === 'first_1') {
+      if (this.selectionMode === 'team_4') {
+        this._emitSubtitle(
+          `🚩 Gay cấn quá! 4 Tổ đang tăng tốc leo dốc, ${this.winningTeamMeta?.name} đang bứt phá mạnh mẽ!`
+        );
+      } else if (this.selectionMode === 'first_1') {
         this._emitSubtitle(
           `⚡ Chiến sĩ ${this.chosenStudent?.shortName} đang bứt tốc dẫn đầu lên đỉnh núi!`
         );
       } else if (this.selectionMode === 'last_3') {
-        this._emitSubtitle('Có 3 chiến sĩ đang tụt lại phía sau...');
+        this._emitSubtitle('🌫️ Sương mù dày quá! Hình như có 3 đồng chí bị tụt lại phía sau... Ai đây nhỉ?!');
       } else {
-        this._emitSubtitle('Có một chiến sĩ đang tụt lại phía sau...');
+        this._emitSubtitle('🌫️ Sương mù dày quá! Hình như có một đồng chí bị tụt lại phía sau... Ai đây nhỉ?!');
       }
     }
 
@@ -630,7 +756,9 @@ export class ArmyMarchSimulation {
         this.flagPlanted = true;
         this.commander.flagPlanted = true;
         this.commanderSpeech =
-          this.selectionMode === 'first_1'
+          this.selectionMode === 'team_4'
+            ? `Chúc mừng ${this.winningTeamMeta?.name} về đỉnh ĐẦU TIÊN!`
+            : this.selectionMode === 'first_1'
             ? `Chúc mừng ${this.chosenStudent?.shortName} về nhất!`
             : 'Tới đỉnh rồi! Cắm cờ!';
         marchAudio.playDialoguePop();
@@ -651,10 +779,19 @@ export class ArmyMarchSimulation {
 
     // Di chuyển toàn bộ chiến sĩ
     let arrivedCount = 0;
+    const isSecretMode = this.selectionMode === 'last_1' || this.selectionMode === 'last_3';
     const neededForSummit =
-      this.selectionMode === 'first_1'
-        ? this.soldiers.length
-        : Math.max(1, this.soldiers.length - this.chosenStudents.length);
+      isSecretMode
+        ? Math.max(1, this.soldiers.length - this.chosenStudents.length)
+        : this.soldiers.length;
+
+    // Tính dao động tốc độ kịch tính cho từng Tổ trong chế độ 4 Tổ thi đua
+    const teamWaveMap = {
+      1: Math.sin(this.time * 1.45 + 0.2) * 34,
+      2: Math.sin(this.time * 1.55 + 1.9) * 34,
+      3: Math.sin(this.time * 1.4 + 3.4) * 34,
+      4: Math.sin(this.time * 1.6 + 4.9) * 34,
+    };
 
     this.soldiers.forEach((s) => {
       if (s.jumpY < 0 || s.jumpVy !== 0) {
@@ -679,30 +816,80 @@ export class ArmyMarchSimulation {
         s.x >= this.vineZone.startX - 20 &&
         s.x <= this.vineZone.endX + 10;
 
-      // CHẾ ĐỘ 1 & 2: Chiến sĩ về cuối (1 em hoặc 3 em) tụt lại ở nửa sau
-      if (s.isChosen && this.selectionMode !== 'first_1') {
-        const startLagX = WORLD_CONFIG.TERRACE_START_X + 240 - s.chosenSlot * 45;
+      // CHẾ ĐỘ 1 & 2 (1 hoặc 3 em về cuối): Giữ hòa lẫn trong đội hình cho tới cơn mưa rừng -> tụt bí mật không lộ tên!
+      if (s.isChosen && isSecretMode) {
+        const startLagX = WORLD_CONFIG.RAIN_START_X + 260 - s.chosenSlot * 28;
         let chosenSpeed;
         if (s.x < startLagX) {
-          const desiredX = this.commander.x - 220 - s.chosenSlot * 28;
+          // Chạy hòa lẫn hoàn toàn ở giữa đoàn (không đứng cuối, không có dáng mệt)
+          const midWave = Math.sin(this.time * 2.0 + s.seed * 3.5) * 28;
+          const desiredX = this.commander.x - 190 - s.chosenSlot * 24;
           chosenSpeed = Math.max(
-            140,
-            Math.min(268, (desiredX - s.x) * 1.45 + 232 * rainSlow)
+            155,
+            Math.min(285, (desiredX - s.x) * 1.35 + (242 + midWave) * rainSlow)
           );
           if (s.jumpY === 0) s.animState = inVines ? 'crawl' : 'march';
+          s.isSecretlyLagging = false;
+          s.secretOpacity = 1;
+          s.displayX = s.x + chosenSpeed * dt;
         } else {
+          // Bước vào màn mưa rừng: lặng lẽ tụt lại phía sau & ẩn tên để giữ hồi hộp tuyệt đối tới lúc soi Ống Nhòm!
           chosenSpeed = Math.max(
-            42,
-            90 * rainSlow * (s.x > WORLD_CONFIG.UPHILL_START_X ? 0.55 : 0.85)
+            26,
+            62 * rainSlow * (s.x > WORLD_CONFIG.UPHILL_START_X ? 0.5 : 0.78)
           );
           if (s.jumpY === 0) s.animState = 'tired';
+          s.isSecretlyLagging = true;
+          s.secretOpacity = Math.max(0.18, s.secretOpacity - dt * 0.65);
+          // Giữ displayX bám sát giữa đoàn để Bảng Hành Quân bên trái không bị lộ tên sớm
+          s.displayX = Math.min(
+            WORLD_CONFIG.SUMMIT_START_X - 40,
+            s.displayX + 230 * rainSlow * uphillSlow * dt
+          );
         }
         s.x = Math.min(
-          WORLD_CONFIG.UPHILL_START_X + 210 - s.chosenSlot * 36,
+          WORLD_CONFIG.UPHILL_START_X + 180 - s.chosenSlot * 36,
           s.x + chosenSpeed * dt
         );
         s.stridePhase += dt * (chosenSpeed / 26);
         this._maybeSpawnDust(s, viewHeight);
+        return;
+      }
+
+      // CHẾ ĐỘ 4 (Hành quân 4 Tổ thi đua): 4 Tổ rượt đuổi nhau, Tổ Quán Quân bứt phá leo dốc về đích đầu tiên!
+      if (this.selectionMode === 'team_4') {
+        if (s.x < s.summitTargetX) {
+          const tWave = teamWaveMap[Number(s.team_group) || 1] || 0;
+          const individualJitter = Math.sin(this.time * 2.3 + s.seed * 4) * 16;
+          const inFinalSprint = s.x > WORLD_CONFIG.TERRACE_START_X + 180;
+          const teamBoost = inFinalSprint
+            ? s.isChosen
+              ? 1.2
+              : 0.9
+            : 1.0;
+          const catchupPull = (this.commander.x - 240 - s.x) * 0.45;
+          const speed = Math.max(
+            155,
+            Math.min(
+              340,
+              (244 + tWave + individualJitter + catchupPull) *
+                teamBoost *
+                rainSlow *
+                uphillSlow *
+                (inVines ? 0.68 : 1)
+            )
+          );
+          s.x = Math.min(s.summitTargetX, s.x + speed * dt);
+          s.displayX = s.x;
+          s.stridePhase += dt * (speed / 25);
+          if (s.jumpY === 0) s.animState = inVines ? 'crawl' : 'march';
+          this._maybeSpawnDust(s, viewHeight);
+        } else {
+          s.reachedSummit = true;
+          s.animState = 'celebrate';
+          s.facing = s.isChosen ? -1 : 1;
+          arrivedCount += 1;
+        }
         return;
       }
 
@@ -715,6 +902,7 @@ export class ArmyMarchSimulation {
             262 * surge * rainSlow * uphillSlow * (inVines ? 0.7 : 1)
           );
           s.x = Math.min(s.summitTargetX, s.x + speed * dt);
+          s.displayX = s.x;
           s.stridePhase += dt * (speed / 24);
           if (s.jumpY === 0) s.animState = inVines ? 'crawl' : 'march';
           this._maybeSpawnDust(s, viewHeight);
@@ -737,6 +925,7 @@ export class ArmyMarchSimulation {
           Math.min(305, (246 + waveBoost + catchupPull) * modeCap * rainSlow * uphillSlow * (inVines ? 0.68 : 1))
         );
         s.x = Math.min(s.summitTargetX, s.x + speed * dt);
+        s.displayX = s.x;
         s.stridePhase += dt * (speed / 26);
         if (s.jumpY === 0) s.animState = inVines ? 'crawl' : 'march';
         this._maybeSpawnDust(s, viewHeight);
@@ -752,7 +941,24 @@ export class ArmyMarchSimulation {
     if (this.flagPlanted && arrivedCount >= neededForSummit && !this.triggered.summitReached) {
       this.triggered.summitReached = true;
 
-      if (this.selectionMode === 'first_1') {
+      if (this.selectionMode === 'team_4') {
+        const tName = this.winningTeamMeta?.name || 'Tổ 1';
+        const tFlag = this.winningTeamMeta?.flagLabel || '';
+        this._emitSubtitle(
+          `🏆 ${tName} (${tFlag}) xuất sắc về đỉnh núi ĐẦU TIÊN! Chuẩn bị trả lời câu hỏi cộng sao cả Tổ!`
+        );
+        this._emitEventToast(`🚩 ${tName} (${tFlag}) về nhất chặng hành quân!`);
+        this.soldiers.forEach((s) => {
+          s.animState = 'celebrate';
+        });
+        this.commander.animState = 'celebrate';
+        this._spawnConfetti(viewWidth);
+        marchAudio.setMood('victory');
+        marchAudio.playApplauseAndVictory();
+        this.triggered.finaleClap = true;
+        this.finaleArrivedAt = 0;
+        this._enterPhase('FINALE_RUN');
+      } else if (this.selectionMode === 'first_1') {
         // Về nhất nhận thưởng: tung hoa ăn mừng ngay trên đỉnh núi!
         this._emitSubtitle(
           `🏆 Chiến sĩ ${this.chosenStudent?.name} xuất sắc về đỉnh núi ĐẦU TIÊN nhận thưởng!`
@@ -835,13 +1041,16 @@ export class ArmyMarchSimulation {
   _updateFinaleRun(dt, viewWidth, viewHeight) {
     this.targetCameraZoom = 1.06;
 
-    if (this.selectionMode !== 'first_1') {
+    if (this.selectionMode !== 'first_1' && this.selectionMode !== 'team_4') {
       let allChosenIn = true;
       this.soldiers.forEach((s) => {
         if (!s.isChosen) return;
+        s.isSecretlyLagging = false;
+        s.secretOpacity = 1;
         if (s.x < s.summitTargetX) {
           allChosenIn = false;
           s.x = Math.min(s.summitTargetX, s.x + 178 * dt);
+          s.displayX = s.x;
           s.stridePhase += dt * 9.5;
           this._maybeSpawnDust(s, viewHeight);
         } else {
@@ -865,7 +1074,11 @@ export class ArmyMarchSimulation {
       this.phaseTimer - this.finaleArrivedAt > 1.75
     ) {
       this._enterPhase('FINISHED');
-      this.callbacks.onFinished?.(this.chosenStudents, this.selectionMode);
+      this.callbacks.onFinished?.(
+        this.chosenStudents,
+        this.selectionMode,
+        this.winningTeamMeta
+      );
     }
   }
 
@@ -1021,9 +1234,10 @@ export class ArmyMarchSimulation {
     this.commander.x = WORLD_CONFIG.FLAG_X - 38;
     this.commander.facing = -1;
 
-    if (this.selectionMode === 'first_1') {
+    if (this.selectionMode === 'first_1' || this.selectionMode === 'team_4') {
       this.soldiers.forEach((s) => {
         s.x = s.summitTargetX;
+        s.displayX = s.x;
         s.reachedSummit = true;
         s.animState = 'celebrate';
       });
