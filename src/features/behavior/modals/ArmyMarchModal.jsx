@@ -46,6 +46,7 @@ export default function ArmyMarchModal({
   const [phase, setPhase] = useState('READY');
   const [chosenStudents, setChosenStudents] = useState([]);
   const [winningTeam, setWinningTeam] = useState(null);
+  const [lagReason, setLagReason] = useState(null);
   const [isWinnerCardVisible, setIsWinnerCardVisible] = useState(false);
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
   const [subtitle, setSubtitle] = useState('');
@@ -143,6 +144,7 @@ export default function ArmyMarchModal({
       setEventToasts([]);
       setChosenStudents([]);
       setWinningTeam(null);
+      setLagReason(null);
       setIsWinnerCardVisible(false);
       setIsQuizModalOpen(false);
 
@@ -153,6 +155,7 @@ export default function ArmyMarchModal({
             setPhase(nextPhase);
             if (info?.chosenStudents) setChosenStudents(info.chosenStudents);
             if (info?.winningTeam !== undefined) setWinningTeam(info.winningTeam);
+            if (info?.lagReason) setLagReason(info.lagReason);
           },
           onRankingUpdate: (sorted, teamsSorted) => {
             setRanking(sorted);
@@ -167,10 +170,11 @@ export default function ArmyMarchModal({
               { id: Date.now() + Math.random(), text: msg },
             ]);
           },
-          onFinished: (winners, finishedMode, teamMeta) => {
+          onFinished: (winners, finishedMode, teamMeta, reasonMeta) => {
             const list = Array.isArray(winners) ? winners : winners ? [winners] : [];
             setChosenStudents(list);
             if (teamMeta) setWinningTeam(teamMeta);
+            if (reasonMeta) setLagReason(reasonMeta);
             setIsWinnerCardVisible(true);
 
             // Chế độ 4 Tổ không trừ lượt gọi cá nhân; chỉ ghi nhận called_at ở chế độ gọi cá nhân/nhóm 3
@@ -329,7 +333,11 @@ export default function ArmyMarchModal({
         <div className="relative flex-1 h-full overflow-hidden bg-sky-200">
           <ArmyMarchCanvas simRef={simRef} />
 
-          <ArmyMarchCutsceneOverlay phase={phase} chosenStudents={chosenStudents} />
+          <ArmyMarchCutsceneOverlay
+            phase={phase}
+            chosenStudents={chosenStudents}
+            lagReason={lagReason}
+          />
 
           {/* THANH CHỌN NHANH 3 CHẾ ĐỘ (GÓC TRÁI TRÊN SÂN KHẤU) */}
           {!isCutscene && (
@@ -567,6 +575,7 @@ export default function ArmyMarchModal({
               students={chosenStudents}
               selectionMode={selectionMode}
               winningTeam={winningTeam}
+              lagReason={lagReason}
               onPlayAgain={handlePlayAgain}
               onRestAndPlayAgain={handleRestAndPlayAgain}
               onEditList={() => setIsStudentModalOpen(true)}

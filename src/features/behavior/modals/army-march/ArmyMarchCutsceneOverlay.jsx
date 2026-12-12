@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MARCH_ASSETS, resolveStudentFullName } from './armyMarchConfig';
+import { MARCH_ASSETS, LAG_REASONS, resolveStudentFullName } from './armyMarchConfig';
 import { drawChibiSoldier, drawSoldierNameplates } from './soldierRenderer';
 import { marchAudio } from './marchAudioEngine';
+import ArmyMarchReasonCanvas from './ArmyMarchReasonCanvas';
 
 function BinocularSearchCanvas({ students = [] }) {
   const canvasRef = useRef(null);
@@ -220,7 +221,11 @@ function BinocularSearchCanvas({ students = [] }) {
   );
 }
 
-export default function ArmyMarchCutsceneOverlay({ phase, chosenStudents = [] }) {
+export default function ArmyMarchCutsceneOverlay({
+  phase,
+  chosenStudents = [],
+  lagReason = null,
+}) {
   if (
     phase !== 'CUTSCENE_BINOCULARS' &&
     phase !== 'CUTSCENE_SEARCH' &&
@@ -233,6 +238,7 @@ export default function ArmyMarchCutsceneOverlay({ phase, chosenStudents = [] })
   const primary = chosenStudents[0];
   const isGroup = chosenStudents.length > 1;
   const isGirl = primary?.gender === 'female';
+  const activeReason = lagReason || LAG_REASONS[0];
 
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-slate-950 animate-fade-in">
@@ -259,29 +265,33 @@ export default function ArmyMarchCutsceneOverlay({ phase, chosenStudents = [] })
       {/* 2. CẮT CẢNH TÌM KIẾM QUA THẤU KÍNH ỐNG NHÒM */}
       {phase === 'CUTSCENE_SEARCH' && <BinocularSearchCanvas students={chosenStudents} />}
 
-      {/* 3. CẮT CẢNH ĐỨT QUAI DÉP CAO SU ("PỰC!") */}
+      {/* 3. CẮT CẢNH LÝ DO BỊ TỤT LẠI (XOAY VÒNG 6 LÝ DO HÀI HƯỚC KHÔNG NHÀM CHÁN!) */}
       {phase === 'CUTSCENE_SANDAL' && (
-        <div className="relative w-full h-full flex items-center justify-center">
-          <img
-            src={MARCH_ASSETS.cutsceneSandal}
-            alt="Đứt quai dép rồi"
-            className="w-full h-full object-cover animate-pulse"
-            style={{ animationDuration: '2.2s' }}
-          />
-          <div className="absolute top-[18%] right-[16%] sm:right-[22%] rotate-6 animate-bounce">
-            <span
-              className="text-5xl sm:text-7xl font-black text-amber-300 drop-shadow-[0_6px_0_#1e293b]"
-              style={{ WebkitTextStroke: '3px #1e3a8a' }}
-            >
-              PỰC!
-            </span>
+        activeReason.id === 'sandal' ? (
+          <div className="relative w-full h-full flex items-center justify-center">
+            <img
+              src={MARCH_ASSETS.cutsceneSandal}
+              alt="Đứt quai dép rồi"
+              className="w-full h-full object-cover animate-pulse"
+              style={{ animationDuration: '2.2s' }}
+            />
+            <div className="absolute top-[18%] right-[16%] sm:right-[22%] rotate-6 animate-bounce">
+              <span
+                className="text-5xl sm:text-7xl font-black text-amber-300 drop-shadow-[0_6px_0_#1e293b]"
+                style={{ WebkitTextStroke: '3px #1e3a8a' }}
+              >
+                {activeReason.callout}
+              </span>
+            </div>
+            <div className="absolute bottom-14 inset-x-0 text-center px-4">
+              <span className="inline-block px-6 py-2 rounded-full bg-slate-950/75 text-white text-xl sm:text-3xl font-black border border-white/25 shadow-xl">
+                {activeReason.icon} {isGroup ? activeReason.captionGroup : activeReason.captionSingle}
+              </span>
+            </div>
           </div>
-          <div className="absolute bottom-14 inset-x-0 text-center px-4">
-            <span className="inline-block px-6 py-2 rounded-full bg-slate-950/75 text-white text-xl sm:text-3xl font-black border border-white/25 shadow-xl">
-              {isGroup ? 'Rủ nhau đứt quai dép rồi...' : 'Đứt quai dép rồi...'}
-            </span>
-          </div>
-        </div>
+        ) : (
+          <ArmyMarchReasonCanvas reason={activeReason} students={chosenStudents} />
+        )
       )}
 
       {/* 4. CẮT CẢNH CHIẾN SĨ CHẠY VỪA KHÓC VỪA GỌI ("CHỜ EM VỚIII!") */}
@@ -294,12 +304,15 @@ export default function ArmyMarchCutsceneOverlay({ phase, chosenStudents = [] })
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />
 
-          <div className="absolute top-12 inset-x-0 text-center px-4 animate-bounce">
+          <div className="absolute top-10 inset-x-0 text-center px-4 flex flex-col items-center gap-2">
             <span
-              className="text-4xl sm:text-6xl font-black text-white tracking-wider drop-shadow-[0_6px_0_#1e3a8a]"
+              className="text-4xl sm:text-6xl font-black text-white tracking-wider drop-shadow-[0_6px_0_#1e3a8a] animate-bounce"
               style={{ WebkitTextStroke: '3px #1e3a8a' }}
             >
               {isGroup ? 'CHỜ TỤI EM VỚIII!' : 'CHỜ EM VỚIII!'}
+            </span>
+            <span className="px-4 py-1 rounded-full bg-slate-950/75 text-amber-300 text-xs sm:text-sm font-black border border-amber-300/60 shadow-lg">
+              {activeReason.icon} Vì {activeReason.toastTag}!
             </span>
           </div>
 

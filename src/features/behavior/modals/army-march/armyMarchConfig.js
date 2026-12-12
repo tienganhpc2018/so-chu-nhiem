@@ -80,6 +80,85 @@ export const getTeamMeta = (teamId) => {
   return TEAM_GROUPS.find((t) => t.id === num) || TEAM_GROUPS[0];
 };
 
+// 6 lý do hài hước xoay vòng không lặp khiến chiến sĩ bị tụt lại phía sau (tránh nhàm chán!)
+export const LAG_REASONS = [
+  {
+    id: 'sandal',
+    icon: '🩴',
+    callout: 'PỰC!',
+    captionSingle: 'Đứt quai dép cao su rồi...',
+    captionGroup: 'Rủ nhau đứt quai dép rồi...',
+    winnerSubtitleSingle: '🩴 Lý do tụt lại: Đứt quai dép cao su giữa rừng!',
+    winnerSubtitleGroup: '🩴 Lý do tụt lại: Rủ nhau đứt quai dép cao su giữa rừng!',
+    toastTag: 'đứt quai dép',
+    sfx: 'sandal',
+    bgKey: 'cutsceneSandal',
+  },
+  {
+    id: 'feed_monkey',
+    icon: '🐒',
+    callout: 'KHẸC KHẸC!',
+    captionSingle: 'Mải cho khỉ rừng ăn chuối quên cả hành quân!',
+    captionGroup: 'Cả nhóm mải cho bầy khỉ ăn chuối quên cả đoàn!',
+    winnerSubtitleSingle: '🐒 Lý do tụt lại: Mải chia chuối cho bạn khỉ rừng!',
+    winnerSubtitleGroup: '🐒 Lý do tụt lại: Rủ nhau dừng lại cho bầy khỉ ăn chuối!',
+    toastTag: 'mải cho khỉ ăn chuối',
+    sfx: 'monkey',
+    bgKey: 'bgForest',
+  },
+  {
+    id: 'lost_way',
+    icon: '🗺️',
+    callout: 'Ủa?! LẠC RỒI!',
+    captionSingle: 'Cầm ngược bản đồ đi lạc lối rẽ vào rừng sâu...',
+    captionGroup: 'Cả nhóm nhìn nhầm biển chỉ đường đi lạc mất tiêu!',
+    winnerSubtitleSingle: '🗺️ Lý do tụt lại: Cầm ngược bản đồ đi lạc đường rừng!',
+    winnerSubtitleGroup: '🗺️ Lý do tụt lại: Rủ nhau đi lạc ngã ba đường rừng!',
+    toastTag: 'đi lạc đường rừng',
+    sfx: 'giggle',
+    bgKey: 'cutsceneTrail',
+  },
+  {
+    id: 'nap_tree',
+    icon: '😴',
+    callout: 'KHÒ KHÒ... Zzz!',
+    captionSingle: 'Bóng cây mát quá nên lỡ chợp mắt ngủ quên mất tiêu!',
+    captionGroup: 'Gốc cây đa mát quá nên cả nhóm lỡ ngủ quên mất tiêu!',
+    winnerSubtitleSingle: '😴 Lý do tụt lại: Lỡ chợp mắt ngủ quên dưới gốc cây đa!',
+    winnerSubtitleGroup: '😴 Lý do tụt lại: Rủ nhau ngủ quên dưới gốc cây đa mát rượi!',
+    toastTag: 'ngủ quên dưới gốc cây',
+    sfx: 'vine',
+    bgKey: 'bgForest',
+  },
+  {
+    id: 'snack_break',
+    icon: '🍙',
+    callout: 'NHĂM NHĂM!',
+    captionSingle: 'Đói bụng quá, ngồi lại ăn cơm nắm muối vừng tí đã!',
+    captionGroup: 'Cả nhóm đói bụng rủ nhau ngồi ăn cơm nắm giữa rừng!',
+    winnerSubtitleSingle: '🍙 Lý do tụt lại: Mải ngồi ăn cơm nắm muối vừng bên suối!',
+    winnerSubtitleGroup: '🍙 Lý do tụt lại: Rủ nhau mở tiệc cơm nắm muối vừng giữa rừng!',
+    toastTag: 'mải ăn cơm nắm',
+    sfx: 'drink',
+    bgKey: 'bgWaterfall',
+  },
+  {
+    id: 'chase_butterfly',
+    icon: '🦋',
+    callout: 'VÈO VÈO!',
+    captionSingle: 'Mải đuổi bắt đàn bướm vàng đẹp quá quên luôn đồng đội!',
+    captionGroup: 'Cả nhóm mải chạy theo đàn bướm rừng quên luôn cả đoàn!',
+    winnerSubtitleSingle: '🦋 Lý do tụt lại: Mải đuổi theo đàn bướm vàng trong rừng!',
+    winnerSubtitleGroup: '🦋 Lý do tụt lại: Rủ nhau đuổi bắt bướm rừng quên cả đường lên đỉnh!',
+    toastTag: 'mải đuổi bắt bướm',
+    sfx: 'giggle',
+    bgKey: 'bgWaterfall',
+  },
+];
+
+export const getLagReasonMeta = (id) =>
+  LAG_REASONS.find((r) => r.id === id) || LAG_REASONS[0];
+
 export const WORLD_CONFIG = {
   START_X: 260,
   BRIDGE_START_X: 1080,

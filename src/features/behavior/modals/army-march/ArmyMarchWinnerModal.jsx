@@ -23,6 +23,7 @@ export default function ArmyMarchWinnerModal({
   students = [],
   selectionMode = 'last_1',
   winningTeam = null,
+  lagReason = null,
   onPlayAgain,
   onRestAndPlayAgain,
   onEditList,
@@ -231,7 +232,8 @@ export default function ArmyMarchWinnerModal({
             <p className="text-xs text-emerald-100/85 mt-0.5">
               {isFirstWin
                 ? 'Chiến sĩ dẫn đầu toàn đoàn xứng đáng nhận phần thưởng vinh quang'
-                : 'Em là chiến sĩ về đỉnh núi sau cùng của đợt hành quân này'}
+                : lagReason?.winnerSubtitleSingle ||
+                  'Em là chiến sĩ về đỉnh núi sau cùng của đợt hành quân này'}
             </p>
 
             {/* Thưởng sao trực tiếp vào Sổ Nề Nếp */}
@@ -274,7 +276,8 @@ export default function ArmyMarchWinnerModal({
               Mời {students.length} chiến sĩ cùng lên bảng nhận nhiệm vụ!
             </p>
             <p className="text-xs text-emerald-100/80 mb-3">
-              Đây là {students.length} bạn về đỉnh núi sau cùng của đợt hành quân này
+              {lagReason?.winnerSubtitleGroup ||
+                `Đây là ${students.length} bạn về đỉnh núi sau cùng của đợt hành quân này`}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

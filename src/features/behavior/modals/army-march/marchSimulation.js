@@ -9,16 +9,18 @@
 import {
   WORLD_CONFIG,
   TEAM_GROUPS,
+  LAG_REASONS,
   getTeamMeta,
   buildUniqueShortNames,
   getTerrainGroundY,
 } from './armyMarchConfig.js';
 import { marchAudio } from './marchAudioEngine.js';
 
-// Bộ nhớ xoay vòng sự kiện & Tổ thắng để chơi nhiều tiết liền không bị lặp
+// Bộ nhớ xoay vòng sự kiện, Tổ thắng & Lý do tụt lại để chơi nhiều tiết liền không bị lặp
 let lastZone1Event = null;
 let lastZone2Event = null;
 let lastWinningTeamId = null;
+let lastLagReasonId = null;
 
 function pickNonRepeating(options, lastUsed) {
   const candidates = options.filter((o) => o !== lastUsed);
@@ -85,6 +87,12 @@ export class ArmyMarchSimulation {
       lastZone2Event
     );
     lastZone2Event = this.zone2EventVariant;
+
+    // Xoay vòng 6 lý do hài hước không lặp liên tiếp (đứt dép, cho khỉ ăn, đi lạc, ngủ quên, ăn cơm nắm, bắt bướm)
+    const reasonIds = LAG_REASONS.map((r) => r.id);
+    const pickedReasonId = pickNonRepeating(reasonIds, lastLagReasonId);
+    lastLagReasonId = pickedReasonId;
+    this.lagReason = LAG_REASONS.find((r) => r.id === pickedReasonId) || LAG_REASONS[0];
 
     this.time = 0;
     this.phase = options.autoStart ? 'INTRO' : 'READY';
@@ -298,8 +306,18 @@ export class ArmyMarchSimulation {
       chosenStudent: this.chosenStudent,
       chosenStudents: this.chosenStudents,
       winningTeam: this.winningTeamMeta,
+      lagReason: this.lagReason,
       totalCount: this.soldiers.length,
     });
+  }
+
+  _playLagReasonSfx() {
+    const sfx = this.lagReason?.sfx || 'sandal';
+    if (sfx === 'monkey') marchAudio.playMonkeyChatter();
+    else if (sfx === 'giggle') marchAudio.playPlayfulGiggle();
+    else if (sfx === 'drink') marchAudio.playWaterDrink();
+    else if (sfx === 'vine') marchAudio.playVineRustle();
+    else marchAudio.playSandalSnap();
   }
 
   start() {
@@ -426,12 +444,12 @@ export class ArmyMarchSimulation {
         break;
       case 'CUTSCENE_SEARCH':
         if (this.phaseTimer >= 3.85) {
-          marchAudio.playSandalSnap();
+          this._playLagReasonSfx();
           this._enterPhase('CUTSCENE_SANDAL');
         }
         break;
       case 'CUTSCENE_SANDAL':
-        if (this.phaseTimer >= 2.2) {
+        if (this.phaseTimer >= 2.8) {
           marchAudio.playDialoguePop();
           this._enterPhase('CUTSCENE_CRY');
         }
@@ -1027,12 +1045,15 @@ export class ArmyMarchSimulation {
     this.commander.facing = -1;
 
     const namesText = this.chosenStudents.map((s) => s.name).join(', ');
+    const reasonHint = this.lagReason?.toastTag ? ` (vì ${this.lagReason.toastTag})` : '';
     this._emitSubtitle(
       this.chosenStudents.length > 1
-        ? `Cả đoàn vỗ tay đón ${this.chosenStudents.length} chiến sĩ về đích!`
-        : 'Cả đoàn vỗ tay đón chiến sĩ về đích!'
+        ? `Cả đoàn vỗ tay đón ${this.chosenStudents.length} chiến sĩ về đích${reasonHint}!`
+        : `Cả đoàn vỗ tay đón chiến sĩ về đích${reasonHint}!`
     );
-    this._emitEventToast(`🎖️ Chiến sĩ ${namesText} nhận nhiệm vụ lên bảng!`);
+    this._emitEventToast(
+      `${this.lagReason?.icon || '🎖️'} ${namesText} nhận nhiệm vụ${reasonHint}!`
+    );
     marchAudio.setMood('victory');
     marchAudio.playApplauseAndVictory();
     this._enterPhase('FINALE_RUN');
@@ -1077,7 +1098,8 @@ export class ArmyMarchSimulation {
       this.callbacks.onFinished?.(
         this.chosenStudents,
         this.selectionMode,
-        this.winningTeamMeta
+        this.winningTeamMeta,
+        this.lagReason
       );
     }
   }

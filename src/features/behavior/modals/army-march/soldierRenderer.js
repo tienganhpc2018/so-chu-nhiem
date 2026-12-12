@@ -773,31 +773,31 @@ export function drawChibiSoldier(ctx, soldier, footX, footY, time, opts = {}) {
     ctx.restore();
   }
 
-  // 7. PHỤ KIỆN CHỈ HUY: CỜ VIỆT NAM HOẶC BẢN ĐỒ
-  if (isCommander) {
-    if (isHoldingMap) {
-      // Cầm bản đồ giấy da bò ngược hài hước
-      ctx.save();
-      ctx.translate(14, hipY - 11);
-      ctx.rotate(-0.12 + Math.sin(time * 5) * 0.05);
-      ctx.fillStyle = '#FEF3C7';
-      ctx.strokeStyle = '#92400E';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(-2, -10, 17, 14, 2);
-      ctx.fill();
-      ctx.stroke();
-      // Đường nét bản đồ đỏ chấm chấm
-      ctx.strokeStyle = '#DC2626';
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash([2, 2]);
-      ctx.beginPath();
-      ctx.moveTo(1, -2);
-      ctx.quadraticCurveTo(6, -8, 12, -4);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    } else if (!soldier.flagPlanted) {
+  // 7. PHỤ KIỆN: BẢN ĐỒ NGƯỢC (CHO CHỈ HUY HOẶC CHIẾN SĨ ĐI LẠC) & CỜ
+  if (isHoldingMap) {
+    // Cầm bản đồ giấy da bò ngược hài hước
+    ctx.save();
+    ctx.translate(14, hipY - 11);
+    ctx.rotate(-0.12 + Math.sin(time * 5) * 0.05);
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-2, -10, 17, 14, 2);
+    ctx.fill();
+    ctx.stroke();
+    // Đường nét bản đồ đỏ chấm chấm
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(1, -2);
+    ctx.quadraticCurveTo(6, -8, 12, -4);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  } else if (isCommander) {
+    if (!soldier.flagPlanted) {
       drawWavingVietnamFlag(ctx, 11.5, hipY - 6, 42, 26, 17, time, isMoving ? 1.25 : 0.75);
     }
   } else if (teamColor) {
