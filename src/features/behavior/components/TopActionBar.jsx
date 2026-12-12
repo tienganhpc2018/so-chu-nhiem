@@ -35,6 +35,7 @@ export const TopActionBar = ({
   onOpenBlindfoldDuck,
   onOpenBoatMan,
   onOpenArmyMarch,
+  onOpenChristmasRace,
   onOpenTimer,
   onOpenSeatingChart,
   onResetCalled,
@@ -43,7 +44,7 @@ export const TopActionBar = ({
 }) => {
   return (
     <div className="bg-white/80 backdrop-blur-xl border border-purple-100 rounded-3xl p-3 shadow-soft">
-      <div className="flex items-center space-x-2 overflow-x-auto pb-1 custom-scrollbar">
+      <div className="flex flex-wrap items-center gap-2">
         
         {/* 1. Thêm Lớp Mới */}
         <button
@@ -244,11 +245,24 @@ export const TopActionBar = ({
             soundFx.playClick();
             onOpenArmyMarch?.();
           }}
-          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-700 via-green-700 to-lime-600 text-white font-extrabold text-xs shadow-md shadow-emerald-200 border border-amber-300/60 hover:scale-105 active:scale-95 transition-all animate-pulse"
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-700 via-green-700 to-lime-600 text-white font-extrabold text-xs shadow-md shadow-emerald-200 border border-amber-300/60 hover:scale-105 active:scale-95 transition-all"
           title="Trò chơi Bộ Đội Hành Quân V2 Pro: 3 chế độ gọi tên & phát thưởng (1 về cuối, 3 về cuối, về nhất nhận thưởng)"
         >
           <span className="text-sm">🎖️</span>
           <span>Bộ Đội Hành Quân 🇻🇳</span>
+        </button>
+
+        {/* 10.10. Cuộc Đua Ông Già Noel (Christmas Race V1.0) 🎅 */}
+        <button
+          onClick={() => {
+            soundFx.playClick();
+            onOpenChristmasRace?.();
+          }}
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#D62839] via-red-600 to-[#146B3A] text-white font-extrabold text-xs shadow-md shadow-rose-200 border border-amber-300/80 hover:scale-105 active:scale-95 transition-all animate-pulse"
+          title="GAME 02 – Cuộc Đua Ông Già Noel: Đếm ngược, gọi tên ngẫu nhiên, trả lời Tiếng Anh, mở hộp quà & đua đội"
+        >
+          <span className="text-sm">🎅</span>
+          <span>Cuộc Đua Ông Già Noel 🎄</span>
         </button>
 
         {/* 11. Bấm Giờ ⏱️ */}

@@ -23,6 +23,11 @@ import { BlindfoldDuckModal } from '../blindfold-duck/BlindfoldDuckModal';
 import { BoatManModal } from '../boat-man/BoatManModal';
 import ArmyMarchModal from './modals/ArmyMarchModal';
 
+// Lazy-load GAME MODULE 02 (Christmas Race) — không tải tài nguyên game khi chưa mở
+const ChristmasRaceModal = React.lazy(() =>
+  import('../games/christmas-race/ChristmasRaceModal')
+);
+
 export const BehaviorPage = ({
   currentClass,
   classes = [],
@@ -59,6 +64,7 @@ export const BehaviorPage = ({
     blindfoldDuck: false,
     boatMan: false,
     armyMarch: false,
+    christmasRace: false,
     timer: false,
     seating: false
   });
@@ -584,6 +590,7 @@ export const BehaviorPage = ({
         onOpenBlindfoldDuck={() => openModal('blindfoldDuck')}
         onOpenBoatMan={() => openModal('boatMan')}
         onOpenArmyMarch={() => openModal('armyMarch')}
+        onOpenChristmasRace={() => openModal('christmasRace')}
         onOpenTimer={() => openModal('timer')}
         onOpenSeatingChart={() => openModal('seating')}
         onResetCalled={handleResetCalled}
@@ -1024,6 +1031,125 @@ export const BehaviorPage = ({
           }
         }}
       />
+
+      {/* GAME MODULE 02 – CUỘC ĐUA ÔNG GIÀ NOEL (Lazy-loaded) */}
+      {modalState.christmasRace && (
+        <React.Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F35]/95 text-amber-300 font-black text-lg">
+              🎅 Đang tải Cuộc Đua Ông Già Noel...
+            </div>
+          }
+        >
+          <ChristmasRaceModal
+            isOpen={modalState.christmasRace}
+            onClose={() => closeModal('christmasRace')}
+            classes={classes.length > 0 ? classes : (currentClass ? [currentClass] : [])}
+            currentClass={currentClass}
+            students={students}
+            calledStudentIds={calledStudentIds}
+            teacherProfile={teacherProfile}
+            onSelectClass={(cid) => {
+              const found = classes.find((c) => String(c.id) === String(cid));
+              if (found) onSelectClass?.(found);
+            }}
+            onMarkCalled={(studentId) => {
+              if (!studentId) return;
+              setCalledStudentIds((prev) =>
+                prev.includes(studentId) ? prev : [...prev, studentId]
+              );
+              const nowIso = new Date().toISOString();
+              setStudents((prev) => {
+                const updated = prev.map((st) =>
+                  st.id === studentId ? { ...st, called_at: nowIso } : st
+                );
+                const classKey = currentClass?.id || 'default_class';
+                try {
+                  localStorage.setItem(`behavior_students_${classKey}`, JSON.stringify(updated));
+                } catch (e) {}
+                return updated;
+              });
+            }}
+            onAwardStudent={async (studentId, points, tag) => {
+              const reason =
+                tag === 'christmas_race_quiz'
+                  ? 'Trả lời đúng Cuộc Đua Ông Già Noel'
+                  : String(tag || '').startsWith('christmas_gift:')
+                  ? `Hộp quà Giáng sinh: ${String(tag).replace('christmas_gift:', '')}`
+                  : 'Thưởng Cuộc Đua Ông Già Noel';
+              handleApplyPointChange(studentId, points, 'plus', reason);
+
+              const isUuid =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  String(studentId || '')
+                );
+              if (isUuid && currentClass?.id) {
+                try {
+                  const target = students.find((st) => st.id === studentId);
+                  const nextStars = (target?.plus_points || 0) + points;
+                  await Promise.allSettled([
+                    supabase
+                      .from('students')
+                      .update({ total_stars: nextStars })
+                      .eq('id', studentId),
+                    supabase.from('point_history').insert({
+                      student_id: studentId,
+                      class_id: currentClass.id,
+                      points_changed: points,
+                      reason,
+                      action_type: 'add',
+                    }),
+                  ]);
+                } catch (err) {
+                  console.error('Lỗi đồng bộ điểm Cuộc Đua Ông Già Noel:', err);
+                }
+              }
+            }}
+            onAwardTeam={async (memberIds, points, teamName) => {
+              if (!Array.isArray(memberIds) || memberIds.length === 0) return;
+              const idSet = new Set(memberIds);
+              const reason = `Thưởng ${teamName} về nhất Cuộc Đua Ông Già Noel`;
+              const updated = students.map((st) =>
+                idSet.has(st.id)
+                  ? { ...st, plus_points: (st.plus_points || 0) + points }
+                  : st
+              );
+              updateStudentsState(updated);
+
+              if (currentClass?.id) {
+                const uuidRegex =
+                  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                const dbTargets = updated.filter(
+                  (st) => idSet.has(st.id) && uuidRegex.test(String(st.id || ''))
+                );
+                if (dbTargets.length > 0) {
+                  try {
+                    await Promise.allSettled([
+                      ...dbTargets.map((st) =>
+                        supabase
+                          .from('students')
+                          .update({ total_stars: st.plus_points || 0 })
+                          .eq('id', st.id)
+                      ),
+                      supabase.from('point_history').insert(
+                        dbTargets.map((st) => ({
+                          student_id: st.id,
+                          class_id: currentClass.id,
+                          points_changed: points,
+                          reason,
+                          action_type: 'add',
+                        }))
+                      ),
+                    ]);
+                  } catch (err) {
+                    console.error('Lỗi đồng bộ điểm đội Cuộc Đua Ông Già Noel:', err);
+                  }
+                }
+              }
+            }}
+          />
+        </React.Suspense>
+      )}
 
     </div>
   );
