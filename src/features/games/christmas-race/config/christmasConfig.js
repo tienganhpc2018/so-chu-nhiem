@@ -107,6 +107,7 @@ export const DEFAULT_PREFERENCES = {
   snowEnabled: true,
   giftHuntEnabled: true,
   funAccessoriesEnabled: true,
+  speechBubblesEnabled: true,
   graphicsQuality: 'high', // 'high' | 'low'
   reducedMotion: false,
   saveHistory: true,

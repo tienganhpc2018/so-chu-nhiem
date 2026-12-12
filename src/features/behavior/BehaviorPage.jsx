@@ -23,9 +23,12 @@ import { BlindfoldDuckModal } from '../blindfold-duck/BlindfoldDuckModal';
 import { BoatManModal } from '../boat-man/BoatManModal';
 import ArmyMarchModal from './modals/ArmyMarchModal';
 
-// Lazy-load GAME MODULE 02 (Christmas Race) — không tải tài nguyên game khi chưa mở
+// Lazy-load GAME MODULE 02 (Christmas Race) & MR HAI GAME CENTER Hub
 const ChristmasRaceModal = React.lazy(() =>
   import('../games/christmas-race/ChristmasRaceModal')
+);
+const GameCenterModal = React.lazy(() =>
+  import('../games/game-center/GameCenterModal')
 );
 
 export const BehaviorPage = ({
@@ -65,6 +68,7 @@ export const BehaviorPage = ({
     boatMan: false,
     armyMarch: false,
     christmasRace: false,
+    gameCenter: false,
     timer: false,
     seating: false
   });
@@ -591,6 +595,7 @@ export const BehaviorPage = ({
         onOpenBoatMan={() => openModal('boatMan')}
         onOpenArmyMarch={() => openModal('armyMarch')}
         onOpenChristmasRace={() => openModal('christmasRace')}
+        onOpenGameCenter={() => openModal('gameCenter')}
         onOpenTimer={() => openModal('timer')}
         onOpenSeatingChart={() => openModal('seating')}
         onResetCalled={handleResetCalled}
@@ -1146,6 +1151,35 @@ export const BehaviorPage = ({
                   }
                 }
               }
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {/* MR HAI – GAME CENTER HUB (Lazy-loaded) */}
+      {modalState.gameCenter && (
+        <React.Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F35]/95 text-amber-300 font-black text-lg">
+              🎮 Đang mở MR HAI – GAME CENTER...
+            </div>
+          }
+        >
+          <GameCenterModal
+            isOpen={modalState.gameCenter}
+            onClose={() => closeModal('gameCenter')}
+            classes={classes.length > 0 ? classes : (currentClass ? [currentClass] : [])}
+            currentClass={currentClass}
+            students={students}
+            calledStudentIds={calledStudentIds}
+            onSelectClass={(cid) => {
+              const found = classes.find((c) => String(c.id) === String(cid));
+              if (found) onSelectClass?.(found);
+            }}
+            onResetCalled={handleResetCalled}
+            onLaunchGame={(modalKey) => {
+              closeModal('gameCenter');
+              if (modalKey) openModal(modalKey);
             }}
           />
         </React.Suspense>

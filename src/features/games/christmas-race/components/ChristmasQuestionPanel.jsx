@@ -17,6 +17,8 @@ import {
   Copy,
   Cloud,
   HardDrive,
+  Image as ImageIcon,
+  Layers,
 } from 'lucide-react';
 import { supabase } from '../../../../lib/supabase';
 import {
@@ -28,7 +30,9 @@ import {
 import {
   buildTeacherQuestionsExport,
   copyTeacherQuestionsToClass,
+  copyTeacherQuestionsToSameGradeClasses,
   deleteTeacherQuestionSynced,
+  extractGradePrefix,
   fetchTeacherQuestionsSynced,
   loadLocalTeacherQuestions,
   parseImportedTeacherQuestionsFile,
@@ -73,10 +77,13 @@ export default function ChristmasQuestionPanel({
   const [optD, setOptD] = useState('');
   const [correctIdx, setCorrectIdx] = useState(0);
   const [qExplain, setQExplain] = useState('');
+  const [qImageUrl, setQImageUrl] = useState('');
+  const [zoomImageUrl, setZoomImageUrl] = useState('');
   const [bulkText, setBulkText] = useState('');
   const [copyTargetClassId, setCopyTargetClassId] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const importFileRef = useRef(null);
+  const imgFileRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -95,6 +102,58 @@ export default function ChristmasQuestionPanel({
     () => classes.filter((c) => String(c.id) !== String(classId)),
     [classes, classId]
   );
+
+  const currentGradePrefix = useMemo(() => extractGradePrefix(className), [className]);
+  const sameGradeClasses = useMemo(() => {
+    if (!currentGradePrefix) return [];
+    return otherClasses.filter((c) => extractGradePrefix(c.name || '') === currentGradePrefix);
+  }, [otherClasses, currentGradePrefix]);
+
+  // Nén nhẹ ảnh tải lên từ máy tính (max 420px) để lưu nhanh trong localStorage & Supabase
+  const handleUploadQuestionImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 420;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setQImageUrl(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = String(ev.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleCopyToAllSameGrade = async () => {
+    if (customQuestions.length === 0) {
+      setFormNotice('Lớp này chưa có câu hỏi riêng nào của Thầy để chép sang các lớp cùng khối.');
+      return;
+    }
+    const { grade, targetClassNames, totalCopied, syncedClasses } =
+      await copyTeacherQuestionsToSameGradeClasses(
+        customQuestions,
+        { id: classId, name: className },
+        classes,
+        supabase
+      );
+    if (targetClassNames.length === 0) {
+      setFormNotice('Không tìm thấy lớp nào khác cùng khối.');
+      return;
+    }
+    setFormNotice(
+      `✅ Đã chép đồng loạt ${totalCopied} lượt câu hỏi sang ${targetClassNames.length} lớp Khối ${grade} (${targetClassNames.join(', ')})${
+        syncedClasses > 0 ? ' • Đã đồng bộ Supabase' : ''
+      }!`
+    );
+  };
 
   const allQuestions = useMemo(
     () => [...customQuestions, ...ENGLISH_QUESTION_BANK],
@@ -138,13 +197,18 @@ export default function ChristmasQuestionPanel({
       id: `teacher-q-${Date.now()}`,
       grade: '⭐ Câu hỏi của Thầy',
       unit: className ? `Ôn tập lớp ${className}` : 'Ôn tập trên lớp',
-      skill: 'Grammar',
-      type: opts.length >= 2 ? 'Multiple Choice' : 'Short Answer',
+      skill: qImageUrl.trim() ? 'Vocabulary' : 'Grammar',
+      type: qImageUrl.trim()
+        ? 'Picture Vocabulary'
+        : opts.length >= 2
+        ? 'Multiple Choice'
+        : 'Short Answer',
       level: 'Câu hỏi của Thầy',
       question: trimmed,
       options: opts,
       correctIndex: opts.length > 0 ? Math.min(correctIdx, opts.length - 1) : 0,
       explanation: qExplain.trim(),
+      imageUrl: qImageUrl.trim(),
       isTeacherCustom: true,
     };
     const nextList = [newQ, ...customQuestions];
@@ -159,6 +223,7 @@ export default function ChristmasQuestionPanel({
     setOptC('');
     setOptD('');
     setQExplain('');
+    setQImageUrl('');
     setShowAddForm(false);
     setFormNotice('');
   };
@@ -473,13 +538,24 @@ export default function ChristmasQuestionPanel({
               />
 
               {otherClasses.length > 0 && (
-                <div className="ml-auto flex items-center gap-1.5">
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  {sameGradeClasses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyToAllSameGrade}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black"
+                      title={`Chép đồng loạt sang: ${sameGradeClasses.map((c) => c.name).join(', ')}`}
+                    >
+                      <Layers className="w-3 h-3" />
+                      Chép cả Khối {currentGradePrefix} ({sameGradeClasses.length} lớp)
+                    </button>
+                  )}
                   <select
                     value={copyTargetClassId}
                     onChange={(e) => setCopyTargetClassId(e.target.value)}
                     className="px-2 py-1 rounded-lg bg-slate-900 border border-white/20 text-[11px] text-amber-200 font-bold"
                   >
-                    <option value="">-- Chọn lớp cùng khối --</option>
+                    <option value="">-- Hoặc chọn 1 lớp --</option>
                     {otherClasses.map((c) => (
                       <option key={c.id} value={c.id}>
                         Lớp {c.name}
@@ -491,7 +567,7 @@ export default function ChristmasQuestionPanel({
                     onClick={handleCopyToOtherClass}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black"
                   >
-                    <Copy className="w-3 h-3" /> Chép sang lớp này
+                    <Copy className="w-3 h-3" /> Chép lớp này
                   </button>
                 </div>
               )}
@@ -545,6 +621,36 @@ export default function ChristmasQuestionPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
+                    value={qImageUrl}
+                    onChange={(e) => setQImageUrl(e.target.value)}
+                    placeholder="Link ảnh minh họa (Picture Vocabulary) hoặc bấm tải ảnh..."
+                    className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imgFileRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-white font-bold"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" /> Tải ảnh từ máy
+                  </button>
+                  <input
+                    ref={imgFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadQuestionImage}
+                    className="hidden"
+                  />
+                  {qImageUrl && (
+                    <img
+                      src={qImageUrl}
+                      alt="Xem trước"
+                      className="h-9 w-12 rounded-lg object-cover border border-amber-300"
+                    />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
                     value={qExplain}
                     onChange={(e) => setQExplain(e.target.value)}
                     placeholder="Giải thích / dịch nghĩa nhanh (không bắt buộc)..."
@@ -587,8 +693,22 @@ export default function ChristmasQuestionPanel({
         {currentQuestion && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
             <div className="lg:col-span-6 bg-slate-950/55 border border-white/15 rounded-xl p-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="text-sm sm:text-base font-extrabold text-white leading-snug">
+              <div className="flex items-start justify-between gap-2.5">
+                {currentQuestion.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setZoomImageUrl(currentQuestion.imageUrl)}
+                    className="shrink-0 group relative rounded-xl overflow-hidden border-2 border-amber-300/70 bg-white/10"
+                    title="Bấm để phóng to ảnh minh họa"
+                  >
+                    <img
+                      src={currentQuestion.imageUrl}
+                      alt="Picture Vocabulary"
+                      className="w-20 h-16 sm:w-24 sm:h-18 object-cover group-hover:scale-105 transition"
+                    />
+                  </button>
+                )}
+                <div className="flex-1 text-sm sm:text-base font-extrabold text-white leading-snug">
                   {currentQuestion.question || currentQuestion.prompt}
                 </div>
                 {currentQuestion.isTeacherCustom && (
@@ -758,6 +878,18 @@ export default function ChristmasQuestionPanel({
               !currentQuestion.translation && (
                 <div className="text-slate-300">Câu hỏi này chưa có ghi chú lời giải kèm theo.</div>
               )}
+          </div>
+        )}
+        {zoomImageUrl && (
+          <div
+            onClick={() => setZoomImageUrl('')}
+            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-950/85 backdrop-blur-sm cursor-pointer"
+          >
+            <img
+              src={zoomImageUrl}
+              alt="Phóng to hình ảnh câu hỏi"
+              className="max-w-full max-h-[85vh] rounded-2xl border-2 border-amber-300 shadow-2xl"
+            />
           </div>
         )}
       </div>

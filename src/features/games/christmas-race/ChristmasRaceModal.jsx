@@ -299,6 +299,7 @@ export default function ChristmasRaceModal({
         mode: raceMode,
         showIntro321: prefs.showIntro321,
         giftHuntEnabled: prefs.giftHuntEnabled !== false,
+        speechBubblesEnabled: prefs.speechBubblesEnabled !== false,
         callbacks: {
           onGiftPickup: () => {
             christmasAudio.playGiftPickup();
@@ -729,6 +730,8 @@ export default function ChristmasRaceModal({
               tabPausedNotice={tabPausedNotice}
               showWinnerCard={showWinnerCard}
               mode={prefs.mode}
+              giftHuntEnabled={prefs.giftHuntEnabled !== false}
+              giftHuntLeaders={giftHuntLeaders}
               showCycleDonePrompt={showCycleDonePrompt}
               showResetConfirm={showResetConfirm}
               onStartOrTogglePause={handleStartOrTogglePause}

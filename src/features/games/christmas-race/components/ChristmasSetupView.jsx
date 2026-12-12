@@ -412,6 +412,7 @@ export default function ChristmasSetupView({
             {[
               { key: 'giftHuntEnabled', label: '🎁 Săn Quà Đường Đua (+Điểm phụ)' },
               { key: 'funAccessoriesEnabled', label: '🕶️ Phụ kiện vui (Kính/Khăn/Sừng)' },
+              { key: 'speechBubblesEnabled', label: '💬 Bong bóng thoại hài hước' },
               { key: 'removeWinner', label: 'Chống gọi trùng (Loại thắng)' },
               { key: 'useCrossGameAntiRepeat', label: 'Chống trùng xuyên Game' },
               { key: 'showIntro321', label: 'Đếm mở màn 3-2-1-GO' },

@@ -1,31 +1,112 @@
-// MR HAI - GAME CENTER: Shared Game Registry
-// Đăng ký tập trung các trò chơi học tập để dùng chung chống trùng xuyên trò chơi & lịch sử
+// MR HAI LMS – GAME CENTER REGISTRY (Tổng hợp toàn bộ phân hệ Trò chơi học tập)
 
-export const GAME_REGISTRY = [
-  {
-    id: 'army_march',
-    code: 'GAME_01',
-    nameVi: 'Bộ Đội Hành Quân',
-    nameEn: 'Army March',
-    route: '/games/army-march',
-    tags: ['Gọi tên ngẫu nhiên', '4 Tổ thi đua', 'Trắc nghiệm'],
-    badge: '🎖️',
-    description: 'Đoàn chiến sĩ hành quân vượt rừng, soi ống nhòm tìm bạn về cuối hoặc thi đua 4 Tổ.',
-    status: 'active',
-  },
+export const GAME_CENTER_REGISTRY = [
   {
     id: 'christmas_race',
-    code: 'GAME_02',
-    nameVi: 'Cuộc Đua Ông Già Noel',
-    nameEn: 'Christmas Race',
-    route: '/games/christmas-race',
-    tags: ['Gọi tên ngẫu nhiên', 'Đếm ngược', 'Hộp quà Giáng sinh'],
-    badge: '🎅',
+    modalKey: 'christmasRace',
+    order: 1,
+    badge: 'MỚI V1.3',
+    title: 'Cuộc Đua Ông Già Noel',
+    englishTitle: 'Christmas Race',
+    brand: 'MR HAI – GAME CENTER',
+    icon: '🎅',
+    coverImage: '/games/christmas-race/backgrounds/day-bg.jpg',
+    fallbackGradient: 'from-[#D62839] via-red-700 to-[#146B3A]',
     description:
-      'Cuộc đua Ông Già Noel đón xe tuần lộc với đồng hồ đếm ngược chuẩn xác, 5 chế độ chơi, câu hỏi Tiếng Anh 6-9 và mở hộp quà Giáng sinh.',
-    status: 'active',
+      'Đếm ngược, gọi tên ngẫu nhiên, trả lời Tiếng Anh 6–9 kèm ảnh, săn quà trên đường đua, phân biệt Ông Già Noel & Cô Bé Noel.',
+    tags: ['Gọi tên ngẫu nhiên', 'Đếm ngược', 'Tiếng Anh 6–9', 'Săn quà'],
+    supportsCrossGameAntiRepeat: true,
+  },
+  {
+    id: 'army_march',
+    modalKey: 'armyMarch',
+    order: 2,
+    badge: 'HOT',
+    title: 'Bộ Đội Hành Quân V2 Pro',
+    englishTitle: 'Army March',
+    brand: 'MR HAI – GAME CENTER',
+    icon: '🎖️',
+    coverImage: '/images/march-game/bg-terraces.jpg',
+    fallbackGradient: 'from-emerald-700 via-green-800 to-lime-700',
+    description:
+      'Hành quân 5 lớp Parallax, ống nhòm soi 3 chiến sĩ ở 3 địa điểm với 6 lý do hài hước, đua 4 Tổ & câu hỏi đỉnh núi.',
+    tags: ['1 hoặc 3 về cuối', 'Về nhất thưởng', '4 Tổ thi đua'],
+    supportsCrossGameAntiRepeat: true,
+  },
+  {
+    id: 'blindfold_duck',
+    modalKey: 'blindfoldDuck',
+    order: 3,
+    badge: '3D',
+    title: 'Bịt Mắt Bắt Vịt 3D',
+    englishTitle: 'Blindfold Duck Catch',
+    brand: 'MR HAI – GAME CENTER',
+    icon: '🦆',
+    coverImage: null,
+    fallbackGradient: 'from-amber-500 via-orange-600 to-red-600',
+    description:
+      'Sân chơi lễ hội làng quê Việt Nam 3D, đàn vịt chạy tán loạn đầy bất ngờ giúp gọi tên học sinh cực vui nhộn.',
+    tags: ['Dân gian 3D', 'Gọi tên bất ngờ', 'Hồi hộp'],
+    supportsCrossGameAntiRepeat: true,
+  },
+  {
+    id: 'ufo_race',
+    modalKey: 'ufoRace',
+    order: 4,
+    badge: 'PRO',
+    title: 'Đường Đua UFO',
+    englishTitle: 'UFO Abduction Picker',
+    brand: 'MR HAI – GAME CENTER',
+    icon: '🛸',
+    coverImage: null,
+    fallbackGradient: 'from-teal-600 via-cyan-700 to-sky-800',
+    description:
+      'Đĩa bay UFO lượn qua con phố nhộn nhịp chiếu tia sáng chọn ngẫu nhiên 1–5 học sinh lên bảng trả bài.',
+    tags: ['Bắt 1–5 HS', 'Phố hoạt hình', 'Gọi nhanh'],
+    supportsCrossGameAntiRepeat: true,
+  },
+  {
+    id: 'boat_man',
+    modalKey: 'boatMan',
+    order: 5,
+    badge: 'VUI NHỘN',
+    title: 'Người Lái Đò',
+    englishTitle: 'Ferryman Picker',
+    brand: 'MR HAI – GAME CENTER',
+    icon: '🚣',
+    coverImage: null,
+    fallbackGradient: 'from-sky-600 via-blue-700 to-slate-800',
+    description:
+      'Trò chơi sông nước gọi tên học sinh "ngủ quên trên đò" khi cập bến, tạo tiếng cười sảng khoái đầu tiết học.',
+    tags: ['Sông nước', 'Gọi tên vui', 'Khởi động tiết'],
+    supportsCrossGameAntiRepeat: true,
   },
 ];
 
-export const getRegisteredGame = (gameId) =>
-  GAME_REGISTRY.find((g) => g.id === gameId) || null;
+export function getRegisteredGame(gameId) {
+  return GAME_CENTER_REGISTRY.find((g) => g.id === gameId) || null;
+}
+
+const PLAY_COUNT_KEY = 'mrhai_game_center_play_counts_v1';
+
+export function loadGamePlayCounts() {
+  try {
+    const raw = localStorage.getItem(PLAY_COUNT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+export function incrementGamePlayCount(gameId) {
+  try {
+    const current = loadGamePlayCounts();
+    const next = { ...current, [gameId]: (Number(current[gameId]) || 0) + 1 };
+    localStorage.setItem(PLAY_COUNT_KEY, JSON.stringify(next));
+    return next;
+  } catch (e) {
+    return {};
+  }
+}

@@ -14,10 +14,15 @@ CREATE TABLE IF NOT EXISTS public.christmas_teacher_questions (
   options JSONB NOT NULL DEFAULT '[]'::jsonb,
   correct_index INTEGER NOT NULL DEFAULT 0,
   explanation TEXT DEFAULT '',
+  image_url TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (class_id, question_uid)
 );
+
+-- Bổ sung cột image_url an toàn nếu bảng đã được tạo từ phiên bản V1.2
+ALTER TABLE public.christmas_teacher_questions
+  ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_xmas_teacher_questions_class
   ON public.christmas_teacher_questions (class_id, created_at DESC);

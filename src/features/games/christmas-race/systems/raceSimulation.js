@@ -80,6 +80,7 @@ export class ChristmasRaceSimulation {
     mode = 'random_picker',
     showIntro321 = true,
     giftHuntEnabled = true,
+    speechBubblesEnabled = true,
     nowFn,
     callbacks = {},
   }) {
@@ -89,6 +90,7 @@ export class ChristmasRaceSimulation {
     this.durationSeconds = Math.max(1, Math.min(3600, Math.round(durationSeconds || 10)));
     this.showIntro321 = showIntro321;
     this.giftHuntEnabled = Boolean(giftHuntEnabled);
+    this.speechBubblesEnabled = Boolean(speechBubblesEnabled);
     this.callbacks = callbacks;
 
     this.countdown = new CountdownEngine(this.durationSeconds, nowFn);
@@ -123,6 +125,8 @@ export class ChristmasRaceSimulation {
     this.confetti = [];
     this.trackGifts = [];
     this.floatingPopups = [];
+    this.speechBubbles = [];
+    this.nextBubbleTimer = 1.3;
 
     // Khởi tạo các nhân vật Ông Già Noel theo đúng thứ tự kết quả đã khóa
     const list = outcome.orderedParticipants || [];
@@ -335,6 +339,15 @@ export class ChristmasRaceSimulation {
               color: g.points >= 2 ? '#FFD166' : '#34D399',
               alpha: 1,
             });
+            if (this.speechBubblesEnabled && this.speechBubbles.length < 2) {
+              const lines = ['Quà của tớ!', 'Trúng mánh rồi!', 'Thêm sao nha!', 'Tuyệt vời!'];
+              this.speechBubbles.push({
+                runnerId: r.id,
+                text: lines[(r.bonusGifts + gi) % lines.length],
+                ttl: 1.85,
+                maxTtl: 1.85,
+              });
+            }
             for (let sp = 0; sp < 6; sp++) {
               this.sparkles.push({
                 x: g.x,
@@ -427,6 +440,48 @@ export class ChristmasRaceSimulation {
 
   update(rawDt, viewWidth = 1280, viewHeight = 720) {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    // Sinh bong bóng thoại hài hước ngẫu nhiên (tối đa 2 bong bóng cùng lúc tránh rối màn hình)
+    if (
+      this.speechBubblesEnabled &&
+      (this.state === 'RACING' || this.state === 'FINAL_SPRINT') &&
+      this.runners.length > 0
+    ) {
+      this.nextBubbleTimer -= dt;
+      if (this.nextBubbleTimer <= 0 && this.speechBubbles.length < 2) {
+        this.nextBubbleTimer = 2.0 + Math.random() * 1.4;
+        const activeIds = new Set(this.speechBubbles.map((b) => String(b.runnerId)));
+        const inView = this.runners.filter(
+          (r) =>
+            !activeIds.has(String(r.id)) &&
+            r.x - this.cameraX > 90 &&
+            r.x - this.cameraX < viewWidth - 110
+        );
+        if (inView.length > 0) {
+          const picked = inView[Math.floor(Math.random() * inView.length)];
+          const isSprint = this.state === 'FINAL_SPRINT';
+          const isFront = picked.x >= (this._frontX || 0) - 90;
+          const pool = isSprint
+            ? ['Vạch đích kia rồi!', 'Chạy hết tốc lực!', 'Sắp tới nơi!', 'Đừng vượt tớ!']
+            : isFront
+            ? ['Đuổi kịp tớ không?', 'Xe tuần lộc chờ tớ!', 'Hô hô hô!', 'Tăng tốc thôi!']
+            : ['Chờ mình với!', 'Đừng bỏ mình lại!', 'Tuyết trơn quá!', 'Cố lên nào!'];
+          this.speechBubbles.push({
+            runnerId: picked.id,
+            text: pool[Math.floor(Math.random() * pool.length)],
+            ttl: 2.1,
+            maxTtl: 2.1,
+          });
+        }
+      }
+    }
+
+    for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+      this.speechBubbles[i].ttl -= dt;
+      if (this.speechBubbles[i].ttl <= 0) {
+        this.speechBubbles.splice(i, 1);
+      }
+    }
+
     if (this.state !== 'PAUSED') {
       this.time += dt;
       this.stateTimer += dt;
@@ -524,6 +579,48 @@ export class ChristmasRaceSimulation {
       this.sleighBounce = Math.max(0, this.sleighBounce - dt * 2.4);
       this.targetCameraX = Math.max(0, this.sleighX - viewWidth * 0.52);
       this.targetCameraZoom = 1.08;
+    }
+
+    // Sinh bong bóng thoại hài hước ngẫu nhiên (tối đa 2 bong bóng cùng lúc tránh rối màn hình)
+    if (
+      this.speechBubblesEnabled &&
+      (this.state === 'RACING' || this.state === 'FINAL_SPRINT') &&
+      this.runners.length > 0
+    ) {
+      this.nextBubbleTimer -= dt;
+      if (this.nextBubbleTimer <= 0 && this.speechBubbles.length < 2) {
+        this.nextBubbleTimer = 2.0 + Math.random() * 1.4;
+        const activeIds = new Set(this.speechBubbles.map((b) => String(b.runnerId)));
+        const inView = this.runners.filter(
+          (r) =>
+            !activeIds.has(String(r.id)) &&
+            r.x - this.cameraX > 90 &&
+            r.x - this.cameraX < viewWidth - 110
+        );
+        if (inView.length > 0) {
+          const picked = inView[Math.floor(Math.random() * inView.length)];
+          const isSprint = this.state === 'FINAL_SPRINT';
+          const isFront = picked.x >= (this._frontX || 0) - 90;
+          const pool = isSprint
+            ? ['Vạch đích kia rồi!', 'Chạy hết tốc lực!', 'Sắp tới nơi!', 'Đừng vượt tớ!']
+            : isFront
+            ? ['Đuổi kịp tớ không?', 'Xe tuần lộc chờ tớ!', 'Hô hô hô!', 'Tăng tốc thôi!']
+            : ['Chờ mình với!', 'Đừng bỏ mình lại!', 'Tuyết trơn quá!', 'Cố lên nào!'];
+          this.speechBubbles.push({
+            runnerId: picked.id,
+            text: pool[Math.floor(Math.random() * pool.length)],
+            ttl: 2.1,
+            maxTtl: 2.1,
+          });
+        }
+      }
+    }
+
+    for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+      this.speechBubbles[i].ttl -= dt;
+      if (this.speechBubbles[i].ttl <= 0) {
+        this.speechBubbles.splice(i, 1);
+      }
     }
 
     if (this.state !== 'PAUSED') {

@@ -53,12 +53,17 @@ export async function fetchTeacherQuestionsSynced(classId = 'default', supabaseC
       grade: '⭐ Câu hỏi của Thầy',
       unit: row.unit || 'Ôn tập của Thầy',
       skill: row.skill || 'Grammar',
-      type: Array.isArray(row.options) && row.options.length >= 2 ? 'Multiple Choice' : 'Short Answer',
+      type: row.image_url
+        ? 'Picture Vocabulary'
+        : Array.isArray(row.options) && row.options.length >= 2
+        ? 'Multiple Choice'
+        : 'Short Answer',
       level: 'Câu hỏi của Thầy',
       question: row.question_text,
       options: Array.isArray(row.options) ? row.options : [],
       correctIndex: Number(row.correct_index) || 0,
       explanation: row.explanation || '',
+      imageUrl: row.image_url || '',
       isTeacherCustom: true,
       syncedDb: true,
     }));
@@ -103,6 +108,7 @@ export async function saveTeacherQuestionsSynced(
       options: Array.isArray(q.options) ? q.options : [],
       correct_index: Number(q.correctIndex) || 0,
       explanation: q.explanation || '',
+      image_url: q.imageUrl || '',
     }));
 
     const { error } = await supabaseClient
@@ -179,6 +185,54 @@ export async function copyTeacherQuestionsToClass(
 }
 
 /**
+ * Trích chữ số khối từ tên lớp (VD: "7A6" -> "7", "Lớp 8B2" -> "8", "9/1" -> "9")
+ */
+export function extractGradePrefix(className = '') {
+  const match = String(className || '').match(/\b(6|7|8|9|10|11|12)\b|(?:^|\D)(6|7|8|9|10|11|12)(?=[a-zA-Z/\s-]|$)/);
+  if (!match) return null;
+  return match[1] || match[2] || null;
+}
+
+/**
+ * Chép đồng loạt bộ câu hỏi hiện tại sang TẤT CẢ các lớp khác cùng khối (VD: 7A6 -> 7A1, 7A2, 7A5...)
+ */
+export async function copyTeacherQuestionsToSameGradeClasses(
+  questions = [],
+  currentClass = null,
+  allClasses = [],
+  supabaseClient = null
+) {
+  const grade = extractGradePrefix(currentClass?.name || '');
+  if (!grade || questions.length === 0) {
+    return { grade, targetClassNames: [], totalCopied: 0, syncedClasses: 0 };
+  }
+
+  const sameGradeTargets = allClasses.filter(
+    (c) =>
+      String(c.id) !== String(currentClass?.id) &&
+      extractGradePrefix(c.name || '') === grade
+  );
+
+  let totalCopied = 0;
+  let syncedClasses = 0;
+  const targetClassNames = [];
+
+  for (const target of sameGradeTargets) {
+    const res = await copyTeacherQuestionsToClass(
+      questions,
+      target.id,
+      target.name || '',
+      supabaseClient
+    );
+    targetClassNames.push(target.name || String(target.id));
+    totalCopied += res.copiedCount;
+    if (res.syncedDb) syncedClasses += 1;
+  }
+
+  return { grade, targetClassNames, totalCopied, syncedClasses };
+}
+
+/**
  * Xuất bộ câu hỏi sang chuỗi JSON hoặc TXT thân thiện để Thầy lưu trữ / chia sẻ
  */
 export function buildTeacherQuestionsExport(questions = [], format = 'json') {
@@ -195,6 +249,7 @@ export function buildTeacherQuestionsExport(questions = [], format = 'json') {
           opts[3] || '',
           letters[q.correctIndex] || 'A',
           q.explanation || '',
+          q.imageUrl || '',
         ];
         return cols.join(' | ');
       })
@@ -209,6 +264,7 @@ export function buildTeacherQuestionsExport(questions = [], format = 'json') {
         options: q.options || [],
         correctIndex: q.correctIndex || 0,
         explanation: q.explanation || '',
+        imageUrl: q.imageUrl || '',
         skill: q.skill || 'Grammar',
         unit: q.unit || 'Ôn tập của Thầy',
       })),
@@ -237,15 +293,17 @@ export function parseImportedTeacherQuestionsFile(rawText = '') {
             grade: '⭐ Câu hỏi của Thầy',
             unit: item.unit || 'Nhập từ file',
             skill: item.skill || 'Grammar',
-            type:
-              Array.isArray(item.options) && item.options.length >= 2
-                ? 'Multiple Choice'
-                : 'Short Answer',
+            type: item.imageUrl
+              ? 'Picture Vocabulary'
+              : Array.isArray(item.options) && item.options.length >= 2
+              ? 'Multiple Choice'
+              : 'Short Answer',
             level: 'Câu hỏi của Thầy',
             question: String(item.question || item.prompt).trim(),
             options: Array.isArray(item.options) ? item.options.map(String) : [],
             correctIndex: Math.max(0, Number(item.correctIndex) || 0),
             explanation: String(item.explanation || '').trim(),
+            imageUrl: String(item.imageUrl || '').trim(),
             isTeacherCustom: true,
           }));
       }

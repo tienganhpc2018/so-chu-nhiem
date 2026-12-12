@@ -41,6 +41,7 @@ export const TopActionBar = ({
   onOpenBoatMan,
   onOpenArmyMarch,
   onOpenChristmasRace,
+  onOpenGameCenter,
   onOpenTimer,
   onOpenSeatingChart,
   onResetCalled,
@@ -166,11 +167,19 @@ export const TopActionBar = ({
       {/* ĐƯỜNG KẺ PHÂN TÁCH MẢNH */}
       <div className="border-t border-slate-200/80" />
 
-      {/* NHÓM 2: TRÒ CHƠI HỌC TẬP (GHIM 2 GAME MỚI NHẤT LÊN ĐẦU HÀNG) */}
+      {/* NHÓM 2: TRÒ CHƠI HỌC TẬP (GHIM GAME CENTER + 2 GAME MỚI NHẤT LÊN ĐẦU HÀNG) */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D62839] to-[#146B3A] text-white font-black text-[11px] tracking-wide uppercase shadow-sm">
-          🎮 Trò chơi học tập
-        </span>
+        <button
+          onClick={() => {
+            soundFx.playClick();
+            onOpenGameCenter?.();
+          }}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-slate-900 via-[#12355B] to-emerald-800 hover:brightness-110 border-2 border-amber-300 text-amber-200 font-black text-[11px] tracking-wide uppercase shadow-md hover:scale-105 active:scale-95 transition-all"
+          title="Mở phòng chọn trò chơi MR HAI – GAME CENTER tổng hợp 5 game & chống gọi trùng toàn lớp"
+        >
+          <span>🎮</span>
+          <span>MR HAI GAME CENTER</span>
+        </button>
 
         {/* GHIM #1: Cuộc Đua Ông Già Noel (Christmas Race V1.0) */}
         <button

@@ -229,6 +229,46 @@ export default function ChristmasRaceCanvas({
           ctx.restore();
         }
 
+        // 4.6. Bong bóng thoại hài hước ("Chờ mình với!", "Quà của tớ!", "Vạch đích kia rồi!")
+        if (p.speechBubblesEnabled !== false && sim.speechBubbles?.length > 0) {
+          ctx.save();
+          ctx.font = '800 11.5px "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const entityById = new Map(drawEntities.map((it) => [String(it.runner.id), it]));
+          sim.speechBubbles.forEach((b) => {
+            const ent = entityById.get(String(b.runnerId));
+            if (!ent) return;
+            const fade = Math.min(1, b.ttl / 0.35, (b.maxTtl - b.ttl + 0.18) / 0.25);
+            const tw = ctx.measureText(b.text).width;
+            const bw = Math.max(76, tw + 18);
+            const bh = 24;
+            const bx = Math.max(bw / 2 + 12, Math.min(w - bw / 2 - 12, ent.sx + 26));
+            const by = Math.max(44, ent.sy - 80 * ent.runner.scale);
+
+            ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+            ctx.fillStyle = '#FFFBEB';
+            ctx.strokeStyle = '#D97706';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 11);
+            ctx.fill();
+            ctx.stroke();
+
+            // Đuôi mũi nhọn chỉ xuống nhân vật
+            ctx.beginPath();
+            ctx.moveTo(bx - 6, by + bh / 2 - 0.5);
+            ctx.lineTo(bx - 12, by + bh / 2 + 6);
+            ctx.lineTo(bx + 2, by + bh / 2 - 0.5);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#78350F';
+            ctx.fillText(b.text, bx, by + 0.5);
+          });
+          ctx.restore();
+        }
+
         // 5. Lớp tiền cảnh + Tuyết + Pháo giấy
         renderChristmasForeground(ctx, w, h, sim.cameraX, dt, sim.time, {
           snowPool: snowPoolRef.current,

@@ -19,6 +19,8 @@ export default function ChristmasStageOverlays({
   tabPausedNotice,
   showWinnerCard,
   mode,
+  giftHuntEnabled = true,
+  giftHuntLeaders = [],
   showCycleDonePrompt,
   showResetConfirm,
   onStartOrTogglePause,
@@ -33,6 +35,35 @@ export default function ChristmasStageOverlays({
 }) {
   return (
     <>
+      {/* Thanh đếm trực tiếp Vua Săn Quà góc trái trên sân khấu khi đang đua */}
+      {giftHuntEnabled &&
+        giftHuntLeaders.length > 0 &&
+        (raceState === 'RACING' ||
+          raceState === 'FINAL_SPRINT' ||
+          raceState === 'FINISHED' ||
+          raceState === 'WINNER_REVEAL') && (
+          <div className="absolute top-3 left-3 z-20 pointer-events-none max-w-[230px] rounded-2xl bg-[#12355B]/88 border border-amber-300/70 px-3 py-2 shadow-xl backdrop-blur-sm text-white">
+            <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1 mb-1">
+              <span>👑</span> Vua Săn Quà tạm dẫn đầu
+            </div>
+            <div className="space-y-1">
+              {giftHuntLeaders.slice(0, 3).map((leader, idx) => (
+                <div
+                  key={leader.id}
+                  className="flex items-center justify-between gap-2 text-[11px] font-bold"
+                >
+                  <span className="truncate">
+                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'} {leader.shortName}
+                  </span>
+                  <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-200 font-black text-[10px]">
+                    +{leader.bonusPoints}đ ({leader.bonusGifts}🎁)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
       {/* Overlay READY */}
       {raceState === 'READY' && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/35 pointer-events-none">

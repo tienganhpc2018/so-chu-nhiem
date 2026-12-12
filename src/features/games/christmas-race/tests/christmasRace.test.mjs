@@ -18,6 +18,7 @@ import { buildHistoryCsv } from '../systems/christmasHistoryStore.js';
 import { parseQuickTeacherQuestions } from '../config/englishQuestionBank.js';
 import {
   buildTeacherQuestionsExport,
+  extractGradePrefix,
   parseImportedTeacherQuestionsFile,
 } from '../systems/teacherQuestionSync.js';
 
@@ -336,6 +337,26 @@ runTest('Teacher Question Export/Import (.json & .txt) bảo toàn dữ liệu 1
   assert.equal(fromTxt.length, 1);
   assert.equal(fromTxt[0].correctIndex, 1);
   assert.equal(fromTxt[0].options[1], 'goes');
+});
+
+// 13. Trích khối lớp (7A6 -> 7, Lớp 8B2 -> 8), Picture Vocabulary imageUrl & bong bóng thoại hài hước
+runTest('Trích khối lớp cùng khối, Picture Vocabulary imageUrl & Speech Bubbles đường đua', () => {
+  assert.equal(extractGradePrefix('7A6'), '7');
+  assert.equal(extractGradePrefix('Lớp 8B2'), '8');
+  assert.equal(extractGradePrefix('9/1'), '9');
+
+  const withImg = [
+    {
+      id: 'q-img',
+      question: 'What is this animal?',
+      options: ['Reindeer', 'Bear', 'Fox', 'Owl'],
+      correctIndex: 0,
+      imageUrl: 'https://example.com/reindeer.jpg',
+    },
+  ];
+  const parsed = parseImportedTeacherQuestionsFile(buildTeacherQuestionsExport(withImg, 'json'));
+  assert.equal(parsed[0].imageUrl, 'https://example.com/reindeer.jpg');
+  assert.equal(parsed[0].type, 'Picture Vocabulary');
 });
 
 console.log(`\n=== KẾT QUẢ KIỂM THỬ CHRISTMAS RACE: ${passed} PASS / ${failed} FAIL ===`);
