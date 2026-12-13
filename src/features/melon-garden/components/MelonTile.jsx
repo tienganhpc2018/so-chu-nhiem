@@ -3,11 +3,10 @@ import { Check } from 'lucide-react';
 import { MELON_ART_ASSETS } from '../config/melonConfig';
 
 /**
- * Ô cây dưa của 1 học sinh trong lưới toàn cảnh 8×5.
- * Luôn hiển thị: tên phân biệt được, hình cây theo giai đoạn, thanh tiến độ,
+ * Ô cây dưa của 1 học sinh trong lưới toàn cảnh 8×5 (dùng chung cho Toàn cảnh & TV Presentation).
+ * Luôn hiển thị: tên phân biệt được, hình cây theo giai đoạn (1..10), thanh tiến độ,
  * giọt/20 (+ chỉ báo vụ mới nếu có quả chờ), số quả đã hái, điểm thi đua,
  * dấu quả chín kèm số chờ và trạng thái Có mặt / Vắng / Chưa điểm danh.
- * Vị trí tuyệt đối ổn định khi hover, tưới hoặc hái.
  */
 export const MelonTile = React.memo(function MelonTile({
   student,
@@ -15,8 +14,14 @@ export const MelonTile = React.memo(function MelonTile({
   isBatchMode = false,
   isSelected = false,
   isWateringFx = false,
+  isHighlighted = false,
+  isFlowerFx = false,
+  floatingDelta = null,
+  readOnly = false,
   onClick,
 }) {
+  if (!state) return null;
+
   const {
     pending,
     remainder,
@@ -25,6 +30,8 @@ export const MelonTile = React.memo(function MelonTile({
     attendanceStatus,
     isAbsent,
     artIndex,
+    stageNumber,
+    stageName,
     displayDrops,
     progressPercent,
     sessionDrops,
@@ -43,21 +50,28 @@ export const MelonTile = React.memo(function MelonTile({
     'melon-tile',
     isAbsent ? 'melon-tile--absent' : pending > 0 ? 'melon-tile--ripe' : '',
     isBatchMode && isSelected ? 'melon-tile--selected' : '',
+    isHighlighted ? 'melon-tile--highlight' : '',
+    readOnly ? 'cursor-default' : 'cursor-pointer',
   ]
     .filter(Boolean)
     .join(' ');
 
+  const Tag = readOnly ? 'div' : 'button';
+
   return (
-    <button
-      type="button"
-      onClick={() => onClick?.(student)}
+    <Tag
+      type={readOnly ? undefined : 'button'}
+      onClick={readOnly ? undefined : () => onClick?.(student)}
       className={tileClasses}
-      title={`${student.fullName} · Tổng ${state.totalDrops} giọt · Đã hái ${harvested} quả · ${points} điểm`}
+      title={`${student.fullName} · GĐ ${stageNumber}/10 (${stageName}) · Tổng ${state.totalDrops} giọt · Đã hái ${harvested} quả · ${points} điểm`}
     >
-      {/* Dòng 1: Tên phân biệt được + Dấu chọn nhiều */}
+      {/* Hiệu ứng số giọt nổi lên */}
+      {floatingDelta && <span className="melon-float-delta">{floatingDelta}</span>}
+
+      {/* Dòng 1: Tên phân biệt được + Dấu chọn nhiều / giọt buổi này */}
       <div className="flex items-center justify-between gap-1 w-full">
         <span className="melon-tile-name flex-1 min-w-0">{student.displayName}</span>
-        {isBatchMode && !isAbsent ? (
+        {isBatchMode && !isAbsent && !readOnly ? (
           <span
             className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
               isSelected
@@ -74,8 +88,12 @@ export const MelonTile = React.memo(function MelonTile({
         ) : null}
       </div>
 
-      {/* Dòng 2: Tranh gốc cây dưa theo giai đoạn + Badge quả chín + Hiệu ứng tưới */}
-      <div className={`melon-tile-img-wrap w-full ${isWateringFx ? 'melon-wet' : ''}`}>
+      {/* Dòng 2: Tranh gốc cây dưa theo giai đoạn + Badge quả chín + Hiệu ứng nước rơi & hoa nở */}
+      <div
+        className={`melon-tile-img-wrap w-full ${isWateringFx ? 'melon-wet' : ''} ${
+          isFlowerFx ? 'melon-flower-sparkle' : ''
+        }`}
+      >
         <img src={imgSrc} alt={`Cây dưa của ${student.fullName}`} className="melon-tile-img" loading="lazy" />
 
         {pending > 0 && (
@@ -106,6 +124,6 @@ export const MelonTile = React.memo(function MelonTile({
         <span className="truncate">Đã hái {harvested}</span>
         <strong className="text-[#965810] shrink-0">★ {points}đ</strong>
       </div>
-    </button>
+    </Tag>
   );
 });

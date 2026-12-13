@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Download, Undo2, AlertTriangle, CheckCircle2, Sparkles } from 'lucide-react';
+import { X, Download, Undo2, AlertTriangle, CheckCircle2, Sparkles, UserCheck, Lock } from 'lucide-react';
 import {
+  EXTRA_MELON_ACTIVITIES,
   MELON_ACTIVITIES,
   MELON_ART_ASSETS,
   MELON_ART_CREDIT,
@@ -16,11 +17,13 @@ export const MelonStudentDrawer = ({
   activeSessionLabel = '',
   isSunday = false,
   isPastDate = false,
+  isSessionClosed = false,
   isReadOnly = false,
   isBusy = false,
   justWatered = false,
   harvestPraise = null, // { qty, points, message } | null
   onClose,
+  onOpenFullProfile,
   onWater,
   onHarvest,
   onSetAttendance,
@@ -51,7 +54,7 @@ export const MelonStudentDrawer = ({
     ? MELON_ART_ASSETS.harvest
     : MELON_ART_ASSETS.stages[artIndex] || MELON_ART_ASSETS.stages[0];
 
-  const writeDisabled = isReadOnly || isSunday || isAbsent || isBusy;
+  const writeDisabled = isReadOnly || isSunday || isSessionClosed || isAbsent || isBusy;
   const stageDesc = getStageLabel(remainder, pending);
 
   const handleActivityClick = (activity) => {
@@ -69,26 +72,43 @@ export const MelonStudentDrawer = ({
         role="dialog"
         aria-modal="true"
         aria-label={`Chi tiết cây dưa của ${student.fullName}`}
-        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-[#fffcf0] text-[#184837] border-2 border-[#d6dfcb] shadow-2xl p-4 sm:p-5 space-y-3.5"
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-[#fffcf0] text-[#184837] border-2 border-[#d6dfcb] shadow-2xl p-4 sm:p-5 space-y-3"
       >
-        {/* Đầu hộp thoại */}
+        {/* Đầu hộp thoại + Nút XEM HỒ SƠ THI ĐUA */}
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-black leading-tight text-[#104735]">{student.fullName}</h2>
+          <div className="min-w-0">
+            <h2 className="text-xl font-black leading-tight text-[#104735] truncate">{student.fullName}</h2>
             <p className="text-xs font-bold text-[#184837]/80 mt-0.5">
               Lớp {className} · Tổ {student.teamGroup} · {formatVNDate(selectedDate)} ({activeSessionLabel}) ·{' '}
               <span className="text-[#1375a4]">Buổi này +{sessionDrops} giọt</span>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-[#d6dfcb] text-xs font-extrabold text-[#184837]"
-          >
-            <X className="w-4 h-4" />
-            <span>Đóng</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenFullProfile?.(student)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#104735] hover:bg-[#187451] text-white text-xs font-black"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[#ffda72]" />
+              <span>Hồ sơ thi đua</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-[#d6dfcb] text-xs font-extrabold text-[#184837]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Cảnh báo buổi học đã chốt */}
+        {isSessionClosed && (
+          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-center gap-2">
+            <Lock className="w-4 h-4 text-rose-700 shrink-0" />
+            <span>Buổi học này đã chốt sổ (khóa chỉnh sửa). Hãy mở lại buổi có lý do nếu cần bổ sung.</span>
+          </div>
+        )}
 
         {/* Hình cây dưa + hiệu ứng tưới / lời khen thu hoạch */}
         <div className="rounded-2xl bg-gradient-to-b from-[#f6f4df] to-[#fffef8] border border-[#e2e8d6] p-3 text-center space-y-1.5">
@@ -112,7 +132,6 @@ export const MelonStudentDrawer = ({
           </div>
           <div className="text-xs font-bold text-[#184837]/85">{stageDesc}</div>
 
-          {/* Tiến độ vụ mới tách riêng khi còn quả chín chờ hái */}
           {pending > 0 ? (
             <div className="mt-2 p-2 rounded-xl bg-amber-50 border border-amber-300 text-left space-y-1">
               <div className="flex items-center justify-between text-xs font-extrabold text-amber-950">
@@ -137,7 +156,7 @@ export const MelonStudentDrawer = ({
         </div>
 
         {/* Lý do bắt buộc nếu đang bổ sung ngày cũ */}
-        {isPastDate && !isSunday && !isReadOnly && (
+        {isPastDate && !isSunday && !isSessionClosed && !isReadOnly && (
           <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 space-y-1">
             <label className="flex items-center gap-1 text-xs font-extrabold text-amber-950">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
@@ -153,7 +172,7 @@ export const MelonStudentDrawer = ({
           </div>
         )}
 
-        {/* Các nút ghi nhận hoạt động (+1 / +2 / +3 / +5) */}
+        {/* Các nút ghi nhận hoạt động chính (+1/+2/+3/+5) & mở rộng (Speaking, Bài tập, Câu hỏi khó) */}
         {!isReadOnly && (
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2">
@@ -170,7 +189,21 @@ export const MelonStudentDrawer = ({
               ))}
             </div>
 
-            {/* Nút thu hoạch thủ công (+10 điểm / quả) */}
+            <div className="flex flex-wrap gap-1.5">
+              {EXTRA_MELON_ACTIVITIES.map((act) => (
+                <button
+                  key={act.code}
+                  type="button"
+                  disabled={writeDisabled}
+                  onClick={() => handleActivityClick(act)}
+                  className="flex-1 min-w-[110px] py-1.5 px-2 rounded-xl bg-white hover:bg-emerald-50 border border-[#d6dfcb] text-[#184837] text-[11px] font-extrabold disabled:opacity-40"
+                >
+                  {act.shortLabel}
+                </button>
+              ))}
+            </div>
+
+            {/* Thu hoạch thủ công (+10 điểm / quả) */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -198,9 +231,9 @@ export const MelonStudentDrawer = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={isSunday || isBusy}
+                  disabled={isSunday || isSessionClosed || isBusy}
                   onClick={() => onSetAttendance?.(student, 'present')}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border ${
+                  className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border disabled:opacity-40 ${
                     attendanceStatus === 'present'
                       ? 'bg-[#187451] text-white border-[#125d40]'
                       : 'bg-white text-[#184837] border-[#d6dfcb]'
@@ -211,13 +244,8 @@ export const MelonStudentDrawer = ({
                 </button>
                 <button
                   type="button"
-                  disabled={isSunday || isBusy || !canSwitchToAbsent}
+                  disabled={isSunday || isSessionClosed || isBusy || !canSwitchToAbsent}
                   onClick={() => onSetAttendance?.(student, 'absent')}
-                  title={
-                    !canSwitchToAbsent
-                      ? 'Cần hoàn tác các lần ghi hoạt động của buổi này trước khi đánh dấu Vắng'
-                      : 'Đánh dấu vắng (khóa tưới cây buổi này)'
-                  }
                   className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border disabled:opacity-40 ${
                     attendanceStatus === 'absent'
                       ? 'bg-slate-600 text-white border-slate-700'
@@ -228,7 +256,7 @@ export const MelonStudentDrawer = ({
                 </button>
                 <button
                   type="button"
-                  disabled={isSunday || isBusy || !canSwitchToAbsent}
+                  disabled={isSunday || isSessionClosed || isBusy || !canSwitchToAbsent}
                   onClick={() => onSetAttendance?.(student, 'unmarked')}
                   className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border disabled:opacity-40 ${
                     attendanceStatus === 'unmarked'
@@ -240,11 +268,6 @@ export const MelonStudentDrawer = ({
                 </button>
               </div>
             </div>
-            {!canSwitchToAbsent && (
-              <p className="text-[11px] text-amber-800 font-semibold">
-                Muốn đổi sang Vắng sau khi đã ghi hoạt động buổi này, hãy hoàn tác các lần ghi của buổi đó trước.
-              </p>
-            )}
           </div>
         )}
 
@@ -260,11 +283,11 @@ export const MelonStudentDrawer = ({
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-[#d6dfcb] text-[11px] font-extrabold text-[#184837]"
             >
               <Download className="w-3 h-3" />
-              <span>Xuất Excel em này</span>
+              <span>Xuất CSV</span>
             </button>
           </div>
 
-          <div className="max-h-36 overflow-y-auto rounded-xl bg-white/85 border border-[#e3e9d8] divide-y divide-[#eff3e7] text-xs">
+          <div className="max-h-32 overflow-y-auto rounded-xl bg-white/85 border border-[#e3e9d8] divide-y divide-[#eff3e7] text-xs">
             {events.length === 0 ? (
               <div className="p-3 text-center text-slate-500 font-semibold">
                 Chưa có sự kiện nào được ghi nhận trong năm học này.
@@ -275,7 +298,7 @@ export const MelonStudentDrawer = ({
                 .reverse()
                 .map((ev) => {
                   const isReversed = reversedIds.has(String(ev.id));
-                  const canUndoThis = !isReadOnly && !isBusy && ev.event_type !== 'undo' && !isReversed;
+                  const canUndoThis = !isReadOnly && !isSessionClosed && !isBusy && ev.event_type !== 'undo' && !isReversed;
                   return (
                     <div
                       key={ev.id}
@@ -287,9 +310,7 @@ export const MelonStudentDrawer = ({
                         <div className="font-bold text-[#184837] truncate">
                           {formatVNDate(ev.session_date)} · {ev.label}
                         </div>
-                        {ev.reason && (
-                          <div className="text-[10.5px] text-amber-800 truncate">Lý do: {ev.reason}</div>
-                        )}
+                        {ev.reason && <div className="text-[10.5px] text-amber-800 truncate">Lý do: {ev.reason}</div>}
                       </div>
                       {canUndoThis && (
                         <button

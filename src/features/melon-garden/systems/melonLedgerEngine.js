@@ -1,13 +1,17 @@
-// Lõi tính toán sổ cái Vườn Dưa Tri Thức MR HAI (Pure, Deterministic, Không phụ thuộc DOM)
-// Mọi chỉ số (tổng giọt, quả đã hái, quả chờ, giọt dư vụ mới, điểm thi đua) đều tính từ sổ sự kiện!
+// Lõi tính toán sổ cái Vườn Dưa Tri Thức MR HAI (V2.0 — Pure, Deterministic, Không phụ thuộc DOM)
+// Mọi chỉ số (tổng giọt, quả đã hái, quả chờ, giọt dư vụ mới, điểm thi đua, giai đoạn 1..10) tính từ sổ sự kiện!
 
-import { DROPS_PER_MELON, POINTS_PER_MELON, getMelonArtIndex } from '../config/melonConfig.js';
+import {
+  DROPS_PER_MELON,
+  POINTS_PER_MELON,
+  getGrowthStageInfo,
+  getMelonArtIndex,
+} from '../config/melonConfig.js';
 import { isPastDateVN } from '../utils/melonCalendar.js';
 
 /**
  * Chuẩn hóa danh sách học sinh thật từ LMS và tự động tạo nhãn tên phân biệt được
  * kể cả khi lớp có nhiều học sinh trùng tên chính hoặc trùng cả họ tên.
- * KHÔNG chứa tên mẫu cứng.
  */
 export function normalizeMelonStudents(rawStudents = []) {
   if (!Array.isArray(rawStudents) || rawStudents.length === 0) return [];
@@ -34,7 +38,6 @@ export function normalizeMelonStudents(rawStudents = []) {
     };
   });
 
-  // Đếm tần suất trùng tên chính, trùng tên đệm+tên chính, và trùng toàn bộ họ tên
   const givenCount = new Map();
   const midGivenCount = new Map();
   const fullNameCount = new Map();
@@ -51,7 +54,6 @@ export function normalizeMelonStudents(rawStudents = []) {
   const seenFullName = new Map();
 
   return cleaned.map((st) => {
-    const gKey = st.givenName.toLowerCase();
     const mKey = st.middleAndGiven.toLowerCase();
     const fKey = st.fullName.toLowerCase();
 
@@ -61,12 +63,8 @@ export function normalizeMelonStudents(rawStudents = []) {
       seenFullName.set(fKey, dupIndex);
       displayName = `${st.fullName} (${st.code || `#${dupIndex}`})`;
     } else if ((midGivenCount.get(mKey) || 0) > 1) {
-      // Nếu trùng cả tên đệm + tên chính (VD: Nguyễn Minh Anh & Trần Minh Anh) -> hiển thị Họ viết tắt + tên đệm + tên chính
       const surname = st.fullName.split(/\s+/)[0] || '';
       displayName = `${surname} ${st.middleAndGiven}`.trim();
-    } else if ((givenCount.get(gKey) || 0) === 1) {
-      // Tên chính không trùng vẫn hiển thị Tên đệm + Tên chính gọn đẹp dễ đọc trên ô 8x5
-      displayName = st.middleAndGiven;
     }
 
     return {
@@ -76,10 +74,6 @@ export function normalizeMelonStudents(rawStudents = []) {
   });
 }
 
-/**
- * Chuyển đổi trạng thái điểm danh từ Sổ Nề Nếp / bảng attendance sang chuẩn Vườn Dưa
- * Trả về: 'present' | 'absent' | 'unmarked'
- */
 export function mapAttendanceStatus(rawStatus) {
   if (!rawStatus) return 'unmarked';
   const normalized = String(rawStatus).toLowerCase();
@@ -92,9 +86,6 @@ export function mapAttendanceStatus(rawStatus) {
   return 'unmarked';
 }
 
-/**
- * Tạo ID chống trùng duy nhất (idempotency_key / source_event_id)
- */
 export function createIdempotencyKey(prefix = 'mln') {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}_${crypto.randomUUID()}`;
@@ -103,10 +94,20 @@ export function createIdempotencyKey(prefix = 'mln') {
 }
 
 /**
- * Tính trạng thái cây dưa của 1 học sinh từ toàn bộ sổ sự kiện năm học.
- * - Tách biệt giọt của buổi đang xem (sessionDrops) khỏi tổng giọt lũy kế (totalDrops).
- * - Đổi tuần, chốt buổi, nghỉ học hay tải lại KHÔNG làm mất cây.
+ * Tạo mã chống trùng xác định cho kết quả xác minh từ Game Center
+ * theo: Loại game · Mã phiên · Mã lượt · Mã câu hỏi/lần trả lời · Mã học sinh
  */
+export function buildVerifiedGameSourceEventId({
+  gameType,
+  sessionId = 'default',
+  roundId = 'r1',
+  questionOrAttemptId = 'q1',
+  studentId,
+}) {
+  const clean = (v) => String(v ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `game_${clean(gameType)}__s_${clean(sessionId)}__r_${clean(roundId)}__q_${clean(questionOrAttemptId)}__u_${clean(studentId)}`;
+}
+
 export function computeStudentMelonState(
   student,
   allEvents = [],
@@ -157,10 +158,9 @@ export function computeStudentMelonState(
   const totalEarnedMelons = Math.floor(totalDrops / DROPS_PER_MELON);
   const pending = Math.max(0, totalEarnedMelons - harvested);
   const remainder = totalDrops % DROPS_PER_MELON;
+  const stageInfo = getGrowthStageInfo(remainder, pending);
   const artIndex = getMelonArtIndex(remainder, pending);
 
-  // Xác định trạng thái điểm danh của buổi đang xem:
-  // Ưu tiên sự kiện điểm danh của chính buổi đó -> bản ghi đồng bộ buổi đó -> 'unmarked'
   const attendanceStatus =
     latestSessionAttendance ||
     (sessionAttendanceOverride !== undefined ? mapAttendanceStatus(sessionAttendanceOverride) : 'unmarked');
@@ -174,6 +174,7 @@ export function computeStudentMelonState(
     harvested,
     pending,
     remainder,
+    dropsNeededToRipe: pending > 0 ? 0 : DROPS_PER_MELON - remainder,
     points,
     sessionDrops,
     sessionHarvested,
@@ -184,6 +185,9 @@ export function computeStudentMelonState(
     hasSessionActivity,
     canSwitchToAbsent: !hasSessionActivity,
     artIndex,
+    stageNumber: stageInfo.stageNumber,
+    stageName: stageInfo.name,
+    isFlowering: stageInfo.isFlowering,
     displayDrops: pending > 0 ? DROPS_PER_MELON : remainder,
     progressPercent: pending > 0 ? 100 : Math.round((remainder / DROPS_PER_MELON) * 100),
     nextCropPercent: Math.round((remainder / DROPS_PER_MELON) * 100),
@@ -192,10 +196,6 @@ export function computeStudentMelonState(
   };
 }
 
-/**
- * Tính trạng thái cho 1 ngày bất kỳ (gộp tất cả buổi trong ngày đó cho Sổ tuần / Xuất Excel)
- * Trả về: { attendanceStatus: 'present'|'absent'|'unmarked', dayDrops: number }
- */
 export function computeStudentDaySummary(studentId, allEvents = [], dateStr, fallbackAttendance = 'unmarked') {
   const sid = String(studentId);
   const dayEvents = allEvents.filter((ev) => String(ev.student_id) === sid && ev.session_date === dateStr);
@@ -227,16 +227,188 @@ export function computeStudentDaySummary(studentId, allEvents = [], dateStr, fal
   };
 }
 
+export function computeStudentSessionSummary(studentId, allEvents = [], sessionCode, fallbackAttendance = 'unmarked') {
+  const sid = String(studentId);
+  const sEvents = allEvents.filter((ev) => String(ev.student_id) === sid && ev.session_code === sessionCode);
+  const reversedIds = new Set(
+    sEvents
+      .filter((ev) => ev.event_type === 'undo' && ev.reversed_event_id)
+      .map((ev) => String(ev.reversed_event_id))
+  );
+
+  let sessionDrops = 0;
+  let latestAttendance = null;
+
+  for (const ev of sEvents) {
+    sessionDrops += Number(ev.drops_delta) || 0;
+    if (ev.event_type === 'attendance' && ev.attendance_status && !reversedIds.has(String(ev.id))) {
+      latestAttendance = ev.attendance_status;
+    }
+  }
+
+  sessionDrops = Math.max(0, sessionDrops);
+  let attendanceStatus = latestAttendance || mapAttendanceStatus(fallbackAttendance);
+  if (attendanceStatus === 'unmarked' && sessionDrops > 0) {
+    attendanceStatus = 'present';
+  }
+
+  return { attendanceStatus, sessionDrops };
+}
+
 /**
- * Khởi tạo trạng thái sổ cái bộ nhớ (dùng cho cả kiểm thử giao dịch lẫn bản xem thử cục bộ)
+ * Tổng hợp đầy đủ 10 chỉ số của 1 buổi học (phục vụ màn hình Chốt buổi học)
  */
-export function createMelonLedgerState(initialEvents = []) {
+export function computeSessionSummary(students = [], allEvents = [], sessionCode = '', attendanceMapForDate = {}) {
+  const sessionEvents = allEvents.filter((ev) => ev.session_code === sessionCode);
+  const reversedIds = new Set(
+    sessionEvents
+      .filter((ev) => ev.event_type === 'undo' && ev.reversed_event_id)
+      .map((ev) => String(ev.reversed_event_id))
+  );
+
+  let presentCount = 0;
+  let absentCount = 0;
+  let recordedStudentCount = 0;
+  let unrecordedStudentCount = 0;
+  let totalSessionDrops = 0;
+  let totalPendingMelons = 0;
+  let sessionHarvestedMelons = 0;
+  let sessionPointsAwarded = 0;
+
+  for (const st of students) {
+    const fallback = attendanceMapForDate[String(st.id)] ?? st.rawStatus;
+    const stState = computeStudentMelonState(st, allEvents, sessionCode, fallback);
+    if (stState.isAbsent) absentCount += 1;
+    else if (stState.isPresent || stState.sessionDrops > 0) presentCount += 1;
+
+    if (!stState.isAbsent) {
+      if (stState.sessionDrops > 0) recordedStudentCount += 1;
+      else unrecordedStudentCount += 1;
+    }
+
+    totalSessionDrops += stState.sessionDrops;
+    totalPendingMelons += stState.pending;
+    sessionHarvestedMelons += stState.sessionHarvested;
+  }
+
+  let totalActivityCount = 0;
+  for (const ev of sessionEvents) {
+    if (ev.event_type === 'water' && !reversedIds.has(String(ev.id))) {
+      totalActivityCount += 1;
+    }
+    sessionPointsAwarded += Number(ev.points_delta) || 0;
+  }
+
+  return {
+    totalStudents: students.length,
+    presentCount,
+    absentCount,
+    recordedStudentCount,
+    unrecordedStudentCount,
+    totalSessionDrops,
+    totalActivityCount,
+    totalPendingMelons,
+    sessionHarvestedMelons,
+    sessionPointsAwarded: Math.max(0, sessionPointsAwarded),
+  };
+}
+
+/**
+ * Thống kê chi tiết cho Hồ sơ thi đua cá nhân (tính 100% từ dữ liệu sự kiện thật)
+ */
+export function computeStudentDetailedProfile(student, allEvents = [], sessions = [], attendanceMapByDate = {}) {
+  const sid = String(student.id);
+  const base = computeStudentMelonState(student, allEvents, '');
+  const activeWaterEvents = base.events.filter(
+    (ev) => ev.event_type === 'water' && !base.reversedIds.has(String(ev.id))
+  );
+  const harvestEvents = base.events.filter(
+    (ev) => ev.event_type === 'harvest' || (ev.event_type === 'undo' && (Number(ev.harvest_delta) || 0) !== 0)
+  );
+
+  // Đếm từng loại hoạt động
+  let speakCount = 0;
+  let correctCount = 0;
+  let selfFixCount = 0;
+  let presentCountAct = 0;
+  let speakingCount = 0;
+  let homeworkCount = 0;
+
+  const activeSessionCodes = new Set();
+  for (const ev of activeWaterEvents) {
+    activeSessionCodes.add(ev.session_code);
+    const code = String(ev.activity_code || '');
+    if (code === 'speak') speakCount += 1;
+    else if (code === 'correct' || code === 'hard_question') correctCount += 1;
+    else if (code === 'self_fix') selfFixCount += 1;
+    else if (code === 'present') presentCountAct += 1;
+    else if (code === 'speaking') speakingCount += 1;
+    else if (code === 'homework') homeworkCount += 1;
+  }
+
+  // Đếm số buổi có mặt thực tế dựa trên danh sách buổi đã có
+  const allSessionCodes = new Set(sessions.map((s) => s.session_code));
+  base.events.forEach((ev) => {
+    if (ev.session_code) allSessionCodes.add(ev.session_code);
+  });
+
+  let presentSessionCount = 0;
+  for (const code of allSessionCodes) {
+    const dateStr = String(code).split('__')[0] || '';
+    const fallback = attendanceMapByDate[dateStr]?.[sid] || 'unmarked';
+    const sum = computeStudentSessionSummary(sid, allEvents, code, fallback);
+    if (sum.attendanceStatus === 'present') {
+      presentSessionCount += 1;
+    }
+  }
+
+  // Biểu đồ tiến bộ theo ngày học (lũy kế giọt & giọt từng ngày — hoàn toàn từ dữ liệu thật)
+  const dropsByDate = new Map();
+  for (const ev of base.events) {
+    if (!ev.session_date) continue;
+    const d = Number(ev.drops_delta) || 0;
+    if (d === 0) continue;
+    dropsByDate.set(ev.session_date, (dropsByDate.get(ev.session_date) || 0) + d);
+  }
+  const sortedDates = Array.from(dropsByDate.keys()).sort();
+  let runningTotal = 0;
+  const progressChart = sortedDates.map((dateStr) => {
+    const dayDrops = Math.max(0, dropsByDate.get(dateStr) || 0);
+    runningTotal += dayDrops;
+    return {
+      dateStr,
+      dayDrops,
+      cumulativeDrops: runningTotal,
+    };
+  });
+
+  return {
+    ...base,
+    presentSessionCount,
+    activeSessionCount: activeSessionCodes.size,
+    speakCount,
+    correctCount,
+    selfFixCount,
+    presentActivityCount: presentCountAct,
+    speakingCount,
+    homeworkCount,
+    waterEvents: activeWaterEvents,
+    harvestEvents,
+    progressChart,
+  };
+}
+
+/**
+ * Khởi tạo trạng thái sổ cái bộ nhớ (hỗ trợ cả khóa buổi đã chốt `is_closed`)
+ */
+export function createMelonLedgerState(initialEvents = [], initialSessions = []) {
   const events = Array.isArray(initialEvents) ? [...initialEvents] : [];
+  const sessions = Array.isArray(initialSessions) ? initialSessions.map((s) => ({ ...s })) : [];
+  const sessionAuditLogs = [];
   const sourceIds = new Set(events.map((e) => e.source_event_id).filter(Boolean));
   const reversedIds = new Set(events.map((e) => e.reversed_event_id).filter(Boolean));
   const cropKeys = new Set();
 
-  // Tái tạo tập khóa vụ đã thưởng từ lịch sử
   const harvestedCountByKey = new Map();
   for (const ev of events) {
     if (ev.event_type === 'harvest' && (Number(ev.harvest_delta) || 0) > 0) {
@@ -259,6 +431,8 @@ export function createMelonLedgerState(initialEvents = []) {
 
   return {
     events,
+    sessions,
+    sessionAuditLogs,
     sourceIds,
     reversedIds,
     cropKeys,
@@ -266,9 +440,12 @@ export function createMelonLedgerState(initialEvents = []) {
   };
 }
 
-/**
- * Kiểm tra quyền ghi nhận (chỉ giáo viên được phân công lớp hoặc admin)
- */
+export function isSessionClosedInLedger(ledger, sessionCode) {
+  if (!ledger || !Array.isArray(ledger.sessions)) return false;
+  const found = ledger.sessions.find((s) => s.session_code === sessionCode);
+  return Boolean(found?.is_closed);
+}
+
 export function assertCanWriteMelon({ actorRole = 'teacher', isAssignedTeacher = true }) {
   const role = String(actorRole || '').toLowerCase();
   if (role === 'student') {
@@ -279,10 +456,102 @@ export function assertCanWriteMelon({ actorRole = 'teacher', isAssignedTeacher =
   }
 }
 
-/**
- * Ghi nhận hoạt động tưới nước (kiểm tra quyền, khóa HS vắng, chống lặp source_event_id,
- * bắt buộc lý do nếu ghi bổ sung ngày cũ, và từ chối thưởng cho việc chỉ gọi tên ngẫu nhiên).
- */
+export function assertSessionOpenInLedger(ledger, sessionCode) {
+  if (isSessionClosedInLedger(ledger, sessionCode)) {
+    throw new Error(`Buổi học (${sessionCode}) đã chốt sổ. Vui lòng mở lại buổi có lý do trước khi chỉnh sửa.`);
+  }
+}
+
+export function closeLedgerSession(ledger, params) {
+  const {
+    sessionCode,
+    sessionDate,
+    sessionSlot = 'S1',
+    label = 'Buổi chính',
+    teacherNote = '',
+    summarySnapshot = {},
+    recordedBy = 'teacher',
+    actorRole = 'teacher',
+    isAssignedTeacher = true,
+  } = params;
+
+  assertCanWriteMelon({ actorRole, isAssignedTeacher });
+
+  const nowIso = new Date().toISOString();
+  let session = ledger.sessions.find((s) => s.session_code === sessionCode);
+  if (!session) {
+    session = {
+      session_code: sessionCode,
+      session_date: sessionDate,
+      session_slot: sessionSlot,
+      label,
+      is_closed: true,
+      closed_at: nowIso,
+      closed_by: recordedBy,
+      teacher_note: teacherNote || null,
+    };
+    ledger.sessions.push(session);
+  } else {
+    session.is_closed = true;
+    session.closed_at = nowIso;
+    session.closed_by = recordedBy;
+    session.teacher_note = teacherNote || session.teacher_note || null;
+  }
+
+  const audit = {
+    id: createIdempotencyKey('saudit'),
+    session_code: sessionCode,
+    action: 'close',
+    reason: teacherNote || 'Chốt buổi học',
+    summary_snapshot: summarySnapshot,
+    actor_id: recordedBy,
+    created_at: nowIso,
+  };
+  ledger.sessionAuditLogs.push(audit);
+
+  return { ok: true, session, audit };
+}
+
+export function reopenLedgerSession(ledger, params) {
+  const {
+    sessionCode,
+    reason = '',
+    recordedBy = 'teacher',
+    actorRole = 'teacher',
+    isAssignedTeacher = true,
+  } = params;
+
+  assertCanWriteMelon({ actorRole, isAssignedTeacher });
+
+  if (!String(reason || '').trim()) {
+    throw new Error('Mở lại buổi học đã chốt bắt buộc phải nhập lý do.');
+  }
+
+  const session = ledger.sessions.find((s) => s.session_code === sessionCode);
+  if (!session) {
+    throw new Error(`Không tìm thấy buổi học (${sessionCode}) để mở lại.`);
+  }
+
+  const nowIso = new Date().toISOString();
+  session.is_closed = false;
+  session.reopened_at = nowIso;
+  session.reopened_by = recordedBy;
+  session.reopen_reason = String(reason).trim();
+
+  const audit = {
+    id: createIdempotencyKey('saudit'),
+    session_code: sessionCode,
+    action: 'reopen',
+    reason: String(reason).trim(),
+    summary_snapshot: {},
+    actor_id: recordedBy,
+    created_at: nowIso,
+  };
+  ledger.sessionAuditLogs.push(audit);
+
+  return { ok: true, session, audit };
+}
+
 export function applyLedgerWaterEvent(ledger, params) {
   const {
     studentId,
@@ -305,9 +574,12 @@ export function applyLedgerWaterEvent(ledger, params) {
   } = params;
 
   assertCanWriteMelon({ actorRole, isAssignedTeacher });
+  assertSessionOpenInLedger(ledger, sessionCode);
 
-  // Quy tắc: chỉ thưởng kết quả học tập đã xác minh từ game/bài tập, KHÔNG thưởng việc chỉ được gọi tên
-  if (source === 'random_call' || ((source === 'game_verified' || source === 'assignment_verified') && !verifiedLearningOutcome)) {
+  if (
+    source === 'random_call' ||
+    ((source === 'game_verified' || source === 'assignment_verified') && !verifiedLearningOutcome)
+  ) {
     throw new Error('Chỉ thưởng giọt nước cho kết quả học tập đã xác minh, không thưởng việc được gọi tên ngẫu nhiên.');
   }
 
@@ -315,7 +587,6 @@ export function applyLedgerWaterEvent(ledger, params) {
     throw new Error('Số giọt nước cộng phải là số nguyên dương.');
   }
 
-  // Chống ghi lặp theo ID sự kiện nguồn
   if (ledger.sourceIds.has(sourceEventId)) {
     const existing = ledger.events.find((e) => e.source_event_id === sourceEventId);
     return { ok: true, idempotentReplay: true, event: existing };
@@ -369,10 +640,6 @@ export function applyLedgerWaterEvent(ledger, params) {
   };
 }
 
-/**
- * Thu hoạch 1 quả hoặc tất cả quả chín trong 1 giao dịch nguyên tử có khóa hồ sơ & kiểm tra mã vụ duy nhất.
- * Giữ nguyên toàn bộ giọt dư và mọi quả chờ còn lại.
- */
 export function applyLedgerHarvestEvent(ledger, params) {
   const {
     studentId,
@@ -380,7 +647,7 @@ export function applyLedgerHarvestEvent(ledger, params) {
     academicYear,
     sessionCode,
     sessionDate,
-    quantity = 1, // null hoặc <=0 nghĩa là thu tất cả quả chờ
+    quantity = 1,
     sourceEventId = createIdempotencyKey('harv'),
     reason = null,
     recordedBy = 'teacher',
@@ -390,6 +657,7 @@ export function applyLedgerHarvestEvent(ledger, params) {
   } = params;
 
   assertCanWriteMelon({ actorRole, isAssignedTeacher });
+  assertSessionOpenInLedger(ledger, sessionCode);
 
   if (ledger.sourceIds.has(sourceEventId)) {
     const existing = ledger.events.find((e) => e.source_event_id === sourceEventId);
@@ -479,10 +747,6 @@ export function applyLedgerHarvestEvent(ledger, params) {
   }
 }
 
-/**
- * Ghi nhận điểm danh cho buổi đang xem.
- * Không cho đổi sang Vắng nếu buổi đó đã có hoạt động tưới/thu hoạch (phải hoàn tác trước).
- */
 export function applyLedgerAttendanceEvent(ledger, params) {
   const {
     studentId,
@@ -490,7 +754,7 @@ export function applyLedgerAttendanceEvent(ledger, params) {
     academicYear,
     sessionCode,
     sessionDate,
-    attendanceStatus, // 'present' | 'absent' | 'unmarked'
+    attendanceStatus,
     sourceEventId = createIdempotencyKey('att'),
     recordedBy = 'teacher',
     actorRole = 'teacher',
@@ -499,6 +763,7 @@ export function applyLedgerAttendanceEvent(ledger, params) {
   } = params;
 
   assertCanWriteMelon({ actorRole, isAssignedTeacher });
+  assertSessionOpenInLedger(ledger, sessionCode);
 
   const normalized = mapAttendanceStatus(attendanceStatus);
   const currentState = computeStudentMelonState(
@@ -550,10 +815,6 @@ export function applyLedgerAttendanceEvent(ledger, params) {
   };
 }
 
-/**
- * Xem trước ảnh hưởng khi hoàn tác một sự kiện.
- * Nếu ảnh hưởng đến điểm thi đua đã nhận -> yêu cầu giáo viên xem trước và xác nhận!
- */
 export function previewUndoImpact(ledger, targetEventId) {
   const target = ledger.events.find((e) => String(e.id) === String(targetEventId));
   if (!target) {
@@ -591,9 +852,6 @@ export function previewUndoImpact(ledger, targetEventId) {
   };
 }
 
-/**
- * Thực thi hoàn tác bằng GIAO DỊCH ĐẢO (không xóa lịch sử cũ).
- */
 export function applyLedgerUndoEvent(ledger, params) {
   const {
     targetEventId,
@@ -608,6 +866,8 @@ export function applyLedgerUndoEvent(ledger, params) {
   assertCanWriteMelon({ actorRole, isAssignedTeacher });
 
   const impact = previewUndoImpact(ledger, targetEventId);
+  assertSessionOpenInLedger(ledger, impact.targetEvent.session_code);
+
   if (impact.affectsPoints && !confirmPointImpact) {
     return {
       ok: false,

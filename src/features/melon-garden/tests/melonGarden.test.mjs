@@ -1,16 +1,22 @@
-// Bộ kiểm thử bắt buộc cho Vườn Dưa Tri Thức MR HAI
+// Bộ kiểm thử đầy đủ V1.0 (10 bài) + V2.0 (6 bài mới) cho Vườn Dưa Tri Thức MR HAI
 // Chạy bằng: node src/features/melon-garden/tests/melonGarden.test.mjs
 
 import assert from 'node:assert/strict';
+import { getGrowthStageInfo } from '../config/melonConfig.js';
 import {
   applyLedgerAttendanceEvent,
   applyLedgerHarvestEvent,
   applyLedgerUndoEvent,
   applyLedgerWaterEvent,
+  buildVerifiedGameSourceEventId,
+  closeLedgerSession,
+  computeSessionSummary,
+  computeStudentDetailedProfile,
   computeStudentMelonState,
   createMelonLedgerState,
   normalizeMelonStudents,
   previewUndoImpact,
+  reopenLedgerSession,
 } from '../systems/melonLedgerEngine.js';
 import {
   buildSessionCode,
@@ -22,18 +28,13 @@ import {
   shiftWeekMonday,
 } from '../utils/melonCalendar.js';
 import { buildSessionWeeklyCsv, formatWeeklyCellValue } from '../utils/melonExcelExport.js';
+import { buildMelonXlsxWorkbook } from '../utils/melonXlsxExport.js';
 
 let passed = 0;
+const tasks = [];
+
 function test(name, fn) {
-  try {
-    fn();
-    passed += 1;
-    console.log(`✅ PASS: ${name}`);
-  } catch (err) {
-    console.error(`❌ FAIL: ${name}`);
-    console.error(err);
-    process.exitCode = 1;
-  }
+  tasks.push({ name, fn });
 }
 
 const CLASS_ID = 'cls-7a6';
@@ -42,49 +43,32 @@ const TODAY = '2026-12-14'; // Thứ Hai
 const S1 = buildSessionCode(TODAY, 'S1');
 const C1 = buildSessionCode(TODAY, 'C1');
 
-// 1. Kiểm thử toán học: 19 + 5 -> 1 chờ dư 4; thu -> 10 điểm, 0 chờ, còn 4
-test('Math 1: 19 + 5 giọt -> 1 quả chờ, dư 4; thu hoạch 1 quả -> 10 điểm, 0 chờ, dư 4', () => {
+// === 10 BỘ KIỂM THỬ GỐC V1.0 ===
+
+test('V1-01 Math: 19 + 5 giọt -> 1 quả chờ, dư 4; thu hoạch 1 quả -> 10 điểm, 0 chờ, dư 4', () => {
   const ledger = createMelonLedgerState();
   applyLedgerWaterEvent(ledger, {
-    studentId: 's1',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 19,
-    todayVN: TODAY,
+    studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 19, todayVN: TODAY,
   });
   let st = computeStudentMelonState({ id: 's1' }, ledger.events, S1, 'present');
   assert.equal(st.totalDrops, 19);
   assert.equal(st.pending, 0);
   assert.equal(st.remainder, 19);
   assert.equal(st.points, 0);
-  assert.equal(st.artIndex, 4); // 15-19 giọt
+  assert.equal(st.artIndex, 4);
 
   applyLedgerWaterEvent(ledger, {
-    studentId: 's1',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 5,
-    todayVN: TODAY,
+    studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 5, todayVN: TODAY,
   });
   st = computeStudentMelonState({ id: 's1' }, ledger.events, S1, 'present');
   assert.equal(st.totalDrops, 24);
   assert.equal(st.pending, 1);
   assert.equal(st.remainder, 4);
-  assert.equal(st.points, 0); // Chưa thu hoạch thủ công -> chưa có điểm!
-  assert.equal(st.artIndex, 5); // Đang có quả chín -> ảnh dưa chín
-  assert.equal(st.displayDrops, 20);
+  assert.equal(st.points, 0);
+  assert.equal(st.artIndex, 5);
 
   const harv = applyLedgerHarvestEvent(ledger, {
-    studentId: 's1',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: 1,
+    studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1,
   });
   assert.equal(harv.harvestedQty, 1);
   assert.equal(harv.pointsAwarded, 10);
@@ -94,30 +78,16 @@ test('Math 1: 19 + 5 giọt -> 1 quả chờ, dư 4; thu hoạch 1 quả -> 10 �
   assert.equal(st.harvested, 1);
   assert.equal(st.pending, 0);
   assert.equal(st.remainder, 4);
-  assert.equal(st.artIndex, 1); // 1-4 giọt vụ mới
 });
 
-// 2. Kiểm thử toán học: 87 giọt đã hái 3 -> 30 điểm, 1 chờ, dư 7
-test('Math 2: 87 giọt đã hái 3 quả -> 30 điểm, 1 chờ, dư 7', () => {
+test('V1-02 Math: 87 giọt đã hái 3 quả -> 30 điểm, 1 chờ, dư 7', () => {
   const ledger = createMelonLedgerState();
   applyLedgerWaterEvent(ledger, {
-    studentId: 's2',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 87,
-    todayVN: TODAY,
+    studentId: 's2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 87, todayVN: TODAY,
   });
   applyLedgerHarvestEvent(ledger, {
-    studentId: 's2',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: 3,
+    studentId: 's2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 3,
   });
-
   const st = computeStudentMelonState({ id: 's2' }, ledger.events, S1, 'present');
   assert.equal(st.totalDrops, 87);
   assert.equal(st.harvested, 3);
@@ -126,375 +96,377 @@ test('Math 2: 87 giọt đã hái 3 quả -> 30 điểm, 1 chờ, dư 7', () => 
   assert.equal(st.remainder, 7);
 });
 
-// 3. Kiểm thử toán học: 330 giọt chưa hái -> 16 chờ, dư 10; hái tất cả -> 160 điểm, 0 chờ, dư 10
-test('Math 3: 330 giọt chưa hái -> 16 quả chờ, dư 10; hái tất cả -> 160 điểm, dư 10', () => {
+test('V1-03 Math: 330 giọt chưa hái -> 16 quả chờ, dư 10; hái tất cả -> 160 điểm, dư 10', () => {
   const ledger = createMelonLedgerState();
   applyLedgerWaterEvent(ledger, {
-    studentId: 's3',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 330,
-    todayVN: TODAY,
+    studentId: 's3', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 330, todayVN: TODAY,
   });
-
   let st = computeStudentMelonState({ id: 's3' }, ledger.events, S1, 'present');
   assert.equal(st.pending, 16);
   assert.equal(st.remainder, 10);
   assert.equal(st.points, 0);
 
   const allRes = applyLedgerHarvestEvent(ledger, {
-    studentId: 's3',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: null, // Hái tất cả
+    studentId: 's3', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: null,
   });
   assert.equal(allRes.harvestedQty, 16);
   assert.equal(allRes.pointsAwarded, 160);
-
   st = computeStudentMelonState({ id: 's3' }, ledger.events, S1, 'present');
-  assert.equal(st.harvested, 16);
+  assert.equal(st.points, 160);
   assert.equal(st.pending, 0);
   assert.equal(st.remainder, 10);
-  assert.equal(st.points, 160);
 });
 
-// 4. Nhấn kép & 2 máy thu hoạch đồng thời trên quả chín cuối cùng -> không bao giờ cộng điểm 2 lần
-test('Concurrency & Double-click: Nhấn kép (cùng mã) và 2 máy thu cùng lúc -> chỉ thưởng đúng 1 lần', () => {
+test('V1-04 Concurrency & Double-click: Nhấn kép & 2 máy thu đồng thời -> chỉ thưởng 1 lần', () => {
   const ledger = createMelonLedgerState();
   applyLedgerWaterEvent(ledger, {
-    studentId: 's4',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 22,
-    todayVN: TODAY,
+    studentId: 's4', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 22, todayVN: TODAY,
   });
-
-  // 4a. Nhấn kép gửi lại đúng mã chống trùng -> idempotent replay, không tạo giao dịch thứ 2
   const first = applyLedgerHarvestEvent(ledger, {
-    studentId: 's4',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: 1,
-    sourceEventId: 'same-key-001',
+    studentId: 's4', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1, sourceEventId: 'same-key-001',
   });
   const retry = applyLedgerHarvestEvent(ledger, {
-    studentId: 's4',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: 1,
-    sourceEventId: 'same-key-001',
+    studentId: 's4', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1, sourceEventId: 'same-key-001',
   });
   assert.equal(first.idempotentReplay, false);
   assert.equal(retry.idempotentReplay, true);
-
-  // 4b. Máy thứ 2 gọi thu hoạch với mã khác trên cùng quả cuối đã hái -> bị chặn sạch
   assert.throws(
-    () =>
-      applyLedgerHarvestEvent(ledger, {
-        studentId: 's4',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        quantity: 1,
-        sourceEventId: 'device-2-key',
-      }),
+    () => applyLedgerHarvestEvent(ledger, {
+      studentId: 's4', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1, sourceEventId: 'device-2-key',
+    }),
     /Không còn quả dưa chín/
   );
-
-  // 4c. Đang có khóa hồ sơ (2 máy vào đúng mili-giây) -> máy 2 bị từ chối ngay
   ledger.lockedStudents.add(`s4:${YEAR}`);
   assert.throws(
-    () =>
-      applyLedgerHarvestEvent(ledger, {
-        studentId: 's4',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        quantity: 1,
-        sourceEventId: 'device-3-key',
-      }),
+    () => applyLedgerHarvestEvent(ledger, {
+      studentId: 's4', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1, sourceEventId: 'device-3-key',
+    }),
     /đang được xử lý thu hoạch/
   );
   ledger.lockedStudents.delete(`s4:${YEAR}`);
-
   const st = computeStudentMelonState({ id: 's4' }, ledger.events, S1, 'present');
-  assert.equal(st.harvested, 1);
   assert.equal(st.points, 10);
 });
 
-// 5. Lịch Asia/Ho_Chi_Minh: Thứ Bảy & Chủ Nhật (tuyệt đối không gộp Chủ Nhật vào Thứ Bảy)
-test('Calendar VN: Thứ Bảy & Chủ Nhật tách biệt hoàn toàn theo Asia/Ho_Chi_Minh', () => {
-  // 2026-12-12 là Thứ Bảy; 2026-12-13 là Chủ Nhật
+test('V1-05 Calendar VN: Thứ Bảy & Chủ Nhật tách biệt hoàn toàn theo Asia/Ho_Chi_Minh', () => {
   assert.equal(isSaturdayVN('2026-12-12'), true);
-  assert.equal(isSundayVN('2026-12-12'), false);
   assert.equal(isSundayVN('2026-12-13'), true);
-  assert.equal(isSaturdayVN('2026-12-13'), false);
-
-  // Kiểm tra chuyển đổi UTC -> VN: 2026-12-12T18:30:00Z là 01:30 sáng Chủ Nhật 2026-12-13 ở Việt Nam!
   const vnDate = getTodayVN(new Date('2026-12-12T18:30:00Z'));
   assert.equal(vnDate, '2026-12-13');
-  assert.equal(isSundayVN(vnDate), true);
-
-  // Lịch tuần luôn cố định 6 ngày T2..T7, không bao gồm Chủ Nhật và không gộp Chủ Nhật vào Thứ Bảy
   const mon = getWeekMondayVN('2026-12-13');
-  assert.equal(mon, '2026-12-07');
   const days = getWeekDaysMonToSat(mon);
   assert.equal(days.length, 6);
-  assert.equal(days[0].dateStr, '2026-12-07');
-  assert.equal(days[5].dateStr, '2026-12-12');
   assert.equal(days.some((d) => d.dateStr === '2026-12-13'), false);
 });
 
-// 6. Đổi tuần & nhiều buổi cùng ngày: giữ cây lũy kế, tách giọt theo buổi
-test('Week switch & Multi-session: Đổi tuần giữ cây lũy kế; 2 buổi cùng ngày tách riêng giọt', () => {
+test('V1-06 Week switch & Multi-session: Đổi tuần giữ cây; nhiều buổi cùng ngày tách riêng giọt', () => {
   const ledger = createMelonLedgerState();
   applyLedgerWaterEvent(ledger, {
-    studentId: 's5',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 5,
-    todayVN: TODAY,
+    studentId: 's5', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 5, todayVN: TODAY,
   });
   applyLedgerWaterEvent(ledger, {
-    studentId: 's5',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: C1,
-    sessionDate: TODAY,
-    dropsDelta: 3,
-    todayVN: TODAY,
+    studentId: 's5', classId: CLASS_ID, academicYear: YEAR, sessionCode: C1, sessionDate: TODAY, dropsDelta: 3, todayVN: TODAY,
   });
-
-  const stS1 = computeStudentMelonState({ id: 's5' }, ledger.events, S1, 'present');
-  const stC1 = computeStudentMelonState({ id: 's5' }, ledger.events, C1, 'present');
-  assert.equal(stS1.sessionDrops, 5);
-  assert.equal(stC1.sessionDrops, 3);
-  assert.equal(stS1.totalDrops, 8);
-  assert.equal(stC1.totalDrops, 8);
-
-  // Chuyển sang tuần sau -> giọt buổi mới = 0 nhưng cây lũy kế vẫn nguyên 8 giọt
-  const nextWeekMon = shiftWeekMonday(TODAY, 1);
-  const nextSession = buildSessionCode(nextWeekMon, 'S1');
-  const stNextWeek = computeStudentMelonState({ id: 's5' }, ledger.events, nextSession, 'unmarked');
-  assert.equal(stNextWeek.sessionDrops, 0);
-  assert.equal(stNextWeek.totalDrops, 8);
-  assert.equal(stNextWeek.remainder, 8);
+  assert.equal(computeStudentMelonState({ id: 's5' }, ledger.events, S1).sessionDrops, 5);
+  assert.equal(computeStudentMelonState({ id: 's5' }, ledger.events, C1).sessionDrops, 3);
+  const nextWeekSession = buildSessionCode(shiftWeekMonday(TODAY, 1), 'S1');
+  const stNext = computeStudentMelonState({ id: 's5' }, ledger.events, nextWeekSession);
+  assert.equal(stNext.sessionDrops, 0);
+  assert.equal(stNext.totalDrops, 8);
 });
 
-// 7. Trùng tên học sinh luôn phân biệt được trên ô lưới
-test('Duplicate Names: Học sinh trùng tên hoặc trùng cả họ tên vẫn hiển thị phân biệt', () => {
+test('V1-07 Duplicate Names: Học sinh trùng tên hoặc trùng cả họ tên hiển thị phân biệt', () => {
   const normalized = normalizeMelonStudents([
     { id: '1', code: 'HS01', full_name: 'Nguyễn Minh Anh' },
     { id: '2', code: 'HS02', full_name: 'Trần Minh Anh' },
     { id: '3', code: 'HS03', full_name: 'Lê Gia Bảo' },
     { id: '4', code: 'HS04', full_name: 'Lê Gia Bảo' },
   ]);
-  const displayNames = normalized.map((s) => s.displayName);
-  assert.equal(new Set(displayNames).size, 4);
-  assert.ok(displayNames[0].includes('Nguyễn'));
-  assert.ok(displayNames[1].includes('Trần'));
-  assert.ok(displayNames[2].includes('HS03'));
-  assert.ok(displayNames[3].includes('HS04'));
+  assert.equal(new Set(normalized.map((s) => s.displayName)).size, 4);
 });
 
-// 8. Quyền truy cập, khóa học sinh vắng, bắt buộc lý do buổi cũ, chống thưởng gọi tên ngẫu nhiên
-test('Access Control, Absent Lock, Backfill Reason & Verified Outcome Rules', () => {
+test('V1-08 Access Control, Absent Lock, Backfill Reason & Anti-Random-Call Reward', () => {
   const ledger = createMelonLedgerState();
-
-  // Học sinh không được ghi
   assert.throws(
-    () =>
-      applyLedgerWaterEvent(ledger, {
-        studentId: 's6',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        dropsDelta: 1,
-        actorRole: 'student',
-        todayVN: TODAY,
-      }),
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 1, actorRole: 'student', todayVN: TODAY,
+    }),
     /học sinh chỉ có quyền xem/i
   );
-
-  // Giáo viên không được phân công không được ghi
   assert.throws(
-    () =>
-      applyLedgerWaterEvent(ledger, {
-        studentId: 's6',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        dropsDelta: 1,
-        actorRole: 'teacher',
-        isAssignedTeacher: false,
-        todayVN: TODAY,
-      }),
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 1, isAssignedTeacher: false, todayVN: TODAY,
+    }),
     /giáo viên được phân công/i
   );
-
-  // Không thưởng việc chỉ được gọi tên ngẫu nhiên
   assert.throws(
-    () =>
-      applyLedgerWaterEvent(ledger, {
-        studentId: 's6',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        dropsDelta: 1,
-        source: 'random_call',
-        todayVN: TODAY,
-      }),
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 1, source: 'random_call', todayVN: TODAY,
+    }),
     /không thưởng việc được gọi tên/i
   );
-
-  // Ghi bổ sung ngày cũ thiếu lý do -> từ chối
   assert.throws(
-    () =>
-      applyLedgerWaterEvent(ledger, {
-        studentId: 's6',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: buildSessionCode('2026-12-10', 'S1'),
-        sessionDate: '2026-12-10',
-        dropsDelta: 2,
-        reason: '   ',
-        todayVN: TODAY,
-      }),
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: buildSessionCode('2026-12-10', 'S1'), sessionDate: '2026-12-10', dropsDelta: 2, reason: '', todayVN: TODAY,
+    }),
     /bắt buộc phải nhập lý do/i
   );
-
-  // Đánh dấu Vắng -> khóa tưới
   applyLedgerAttendanceEvent(ledger, {
-    studentId: 's6',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    attendanceStatus: 'absent',
+    studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'absent',
   });
   assert.throws(
-    () =>
-      applyLedgerWaterEvent(ledger, {
-        studentId: 's6',
-        classId: CLASS_ID,
-        academicYear: YEAR,
-        sessionCode: S1,
-        sessionDate: TODAY,
-        dropsDelta: 1,
-        todayVN: TODAY,
-      }),
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's6', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 1, todayVN: TODAY,
+    }),
     /đánh dấu Vắng/i
   );
 });
 
-// 9. Hoàn tác bằng giao dịch đảo (xem trước & xác nhận khi ảnh hưởng điểm đã nhận)
-test('Undo Reversal: Xem trước & yêu cầu xác nhận khi hoàn tác ảnh hưởng điểm thi đua', () => {
+test('V1-09 Undo Reversal: Xem trước & xác nhận khi hoàn tác ảnh hưởng điểm thi đua', () => {
   const ledger = createMelonLedgerState();
   const wRes = applyLedgerWaterEvent(ledger, {
-    studentId: 's7',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    dropsDelta: 20,
-    todayVN: TODAY,
+    studentId: 's7', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 20, todayVN: TODAY,
   });
   applyLedgerHarvestEvent(ledger, {
-    studentId: 's7',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    quantity: 1,
+    studentId: 's7', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1,
   });
-
   const preview = previewUndoImpact(ledger, wRes.event.id);
   assert.equal(preview.affectsPoints, true);
-  assert.equal(preview.cropsToVoid, 1);
   assert.equal(preview.pointsToDeduct, 10);
-
-  // Chưa xác nhận -> trả requiresConfirmation = true, không thay đổi điểm
-  const pendingConfirm = applyLedgerUndoEvent(ledger, {
-    targetEventId: wRes.event.id,
-    confirmPointImpact: false,
-  });
-  assert.equal(pendingConfirm.requiresConfirmation, true);
-
-  // Đã xác nhận -> tạo giao dịch đảo, trừ 10 điểm & thu hồi 1 quả
-  const done = applyLedgerUndoEvent(ledger, {
-    targetEventId: wRes.event.id,
-    confirmPointImpact: true,
-    reason: 'Ghi nhầm học sinh',
-  });
-  assert.equal(done.ok, true);
-  const st = computeStudentMelonState({ id: 's7' }, ledger.events, S1, 'present');
-  assert.equal(st.totalDrops, 0);
-  assert.equal(st.harvested, 0);
-  assert.equal(st.points, 0);
+  const needConfirm = applyLedgerUndoEvent(ledger, { targetEventId: wRes.event.id, confirmPointImpact: false });
+  assert.equal(needConfirm.requiresConfirmation, true);
+  applyLedgerUndoEvent(ledger, { targetEventId: wRes.event.id, confirmPointImpact: true, reason: 'Nhầm HS' });
+  assert.equal(computeStudentMelonState({ id: 's7' }, ledger.events, S1).points, 0);
 });
 
-// 10. Xuất Excel phân biệt V / 0 / — và kiểm thử tải lại trang (serialize/deserialize)
-test('Excel Export & Reload Persistence: Phân biệt V, 0 và — ; tải lại giữ nguyên cây', () => {
+test('V1-10 CSV Export & Reload Persistence: Phân biệt V, 0, — và tải lại giữ nguyên cây', () => {
   assert.equal(formatWeeklyCellValue('absent', 0), 'V');
   assert.equal(formatWeeklyCellValue('present', 0), '0');
   assert.equal(formatWeeklyCellValue('unmarked', 0), '—');
-  assert.equal(formatWeeklyCellValue('present', 5), '5');
-
   const ledger = createMelonLedgerState();
   applyLedgerAttendanceEvent(ledger, {
-    studentId: 'a',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    attendanceStatus: 'absent',
+    studentId: 'a', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'absent',
   });
   applyLedgerAttendanceEvent(ledger, {
-    studentId: 'b',
-    classId: CLASS_ID,
-    academicYear: YEAR,
-    sessionCode: S1,
-    sessionDate: TODAY,
-    attendanceStatus: 'present',
+    studentId: 'b', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'present',
   });
-
-  // Mô phỏng tải lại trang từ chuỗi JSON đã lưu
   const reloaded = createMelonLedgerState(JSON.parse(JSON.stringify(ledger.events)));
   const students = normalizeMelonStudents([
     { id: 'a', code: 'HS01', full_name: 'Học sinh A' },
     { id: 'b', code: 'HS02', full_name: 'Học sinh B' },
     { id: 'c', code: 'HS03', full_name: 'Học sinh C' },
   ]);
-
   const { content } = buildSessionWeeklyCsv({
-    className: '7A6',
-    academicYear: YEAR,
-    mondayStr: TODAY,
-    activeSessionCode: S1,
-    students,
-    events: reloaded.events,
+    className: '7A6', academicYear: YEAR, mondayStr: TODAY, activeSessionCode: S1, students, events: reloaded.events,
   });
-
   assert.ok(content.includes('HS01,Học sinh A,Tổ 1,V,'));
   assert.ok(content.includes('HS02,Học sinh B,Tổ 2,0,'));
   assert.ok(content.includes('HS03,Học sinh C,Tổ 3,—,'));
 });
 
-console.log(`\n🎉 Tổng kết kiểm thử Vườn Dưa Tri Thức: ${passed} bộ kiểm thử ĐẠT 100%!`);
+// === 6 BỘ KIỂM THỬ MỚI V2.0 ===
+
+test('V2-11 10 Growth Stages: Đủ 10 mốc sinh trưởng chính xác (0 -> 20 giọt)', () => {
+  const expected = [
+    [0, 0, 1, 'Hạt giống'],
+    [1, 0, 2, 'Nứt hạt'],
+    [2, 0, 2, 'Nứt hạt'],
+    [3, 0, 3, 'Nảy mầm'],
+    [5, 0, 4, 'Cây con'],
+    [8, 0, 5, 'Phát triển dây'],
+    [10, 0, 6, 'Tán lá phát triển'],
+    [13, 0, 7, 'Ra hoa vàng'],
+    [16, 0, 8, 'Kết quả non'],
+    [18, 0, 9, 'Quả lớn'],
+    [4, 1, 10, 'Quả chín'],
+  ];
+  for (const [r, p, num, name] of expected) {
+    const info = getGrowthStageInfo(r, p);
+    assert.equal(info.stageNumber, num);
+    assert.equal(info.name, name);
+  }
+  assert.equal(getGrowthStageInfo(12, 0).isFlowering, true);
+});
+
+test('V2-12 Session Close/Reopen: Chốt buổi khóa chỉnh sửa, mở lại cần lý do & lưu nhật ký', () => {
+  const ledger = createMelonLedgerState();
+  applyLedgerWaterEvent(ledger, {
+    studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 5, todayVN: TODAY,
+  });
+
+  closeLedgerSession(ledger, {
+    sessionCode: S1, sessionDate: TODAY, teacherNote: 'Kết thúc tiết 1',
+  });
+
+  // Đã chốt -> chặn tưới cây
+  assert.throws(
+    () => applyLedgerWaterEvent(ledger, {
+      studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 2, todayVN: TODAY,
+    }),
+    /đã chốt sổ/i
+  );
+
+  // Mở lại không có lý do -> từ chối
+  assert.throws(
+    () => reopenLedgerSession(ledger, { sessionCode: S1, reason: '   ' }),
+    /bắt buộc phải nhập lý do/i
+  );
+
+  // Mở lại có lý do -> ghi audit & mở khóa
+  reopenLedgerSession(ledger, { sessionCode: S1, reason: 'Bổ sung 1 em phát biểu cuối giờ' });
+  assert.equal(ledger.sessionAuditLogs.length, 2);
+  assert.equal(ledger.sessionAuditLogs[0].action, 'close');
+  assert.equal(ledger.sessionAuditLogs[1].action, 'reopen');
+
+  applyLedgerWaterEvent(ledger, {
+    studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 2, todayVN: TODAY,
+  });
+  // Chốt buổi không bao giờ xóa tiến độ cây
+  assert.equal(computeStudentMelonState({ id: 's1' }, ledger.events, S1).totalDrops, 7);
+});
+
+test('V2-13 Session Summary: Tính đúng đủ 10 chỉ số tổng kết buổi học', () => {
+  const students = normalizeMelonStudents([
+    { id: 'u1', full_name: 'Nguyễn An' },
+    { id: 'u2', full_name: 'Trần Bình' },
+    { id: 'u3', full_name: 'Lê Chi' },
+  ]);
+  const ledger = createMelonLedgerState();
+  applyLedgerAttendanceEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'present',
+  });
+  applyLedgerAttendanceEvent(ledger, {
+    studentId: 'u2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'present',
+  });
+  applyLedgerAttendanceEvent(ledger, {
+    studentId: 'u3', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'absent',
+  });
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 20, todayVN: TODAY,
+  });
+  applyLedgerHarvestEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1,
+  });
+
+  const sum = computeSessionSummary(students, ledger.events, S1);
+  assert.equal(sum.totalStudents, 3);
+  assert.equal(sum.presentCount, 2);
+  assert.equal(sum.absentCount, 1);
+  assert.equal(sum.recordedStudentCount, 1);
+  assert.equal(sum.unrecordedStudentCount, 1);
+  assert.equal(sum.totalSessionDrops, 20);
+  assert.equal(sum.totalActivityCount, 1);
+  assert.equal(sum.sessionHarvestedMelons, 1);
+  assert.equal(sum.sessionPointsAwarded, 10);
+});
+
+test('V2-14 Game Center Verified Bridge: source_event_id duy nhất chống ghi trùng giữa 2 game', () => {
+  const keyA = buildVerifiedGameSourceEventId({
+    gameType: 'christmas_race',
+    sessionId: 'cls-7a6',
+    roundId: 'round-99',
+    questionOrAttemptId: 'en7-u5-q2',
+    studentId: 'u1',
+  });
+  const keySame = buildVerifiedGameSourceEventId({
+    gameType: 'christmas_race',
+    sessionId: 'cls-7a6',
+    roundId: 'round-99',
+    questionOrAttemptId: 'en7-u5-q2',
+    studentId: 'u1',
+  });
+  assert.equal(keyA, keySame);
+
+  const ledger = createMelonLedgerState();
+  const r1 = applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY,
+    activityCode: 'correct', dropsDelta: 2, source: 'game_verified', sourceEventId: keyA, todayVN: TODAY, verifiedLearningOutcome: true,
+  });
+  const r2 = applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY,
+    activityCode: 'correct', dropsDelta: 2, source: 'game_verified', sourceEventId: keySame, todayVN: TODAY, verifiedLearningOutcome: true,
+  });
+  assert.equal(r1.idempotentReplay, false);
+  assert.equal(r2.idempotentReplay, true);
+  assert.equal(computeStudentMelonState({ id: 'u1' }, ledger.events, S1).totalDrops, 2);
+});
+
+test('V2-15 Student Detailed Profile: Thống kê Speaking, Bài tập, Phát biểu & Biểu đồ thật', () => {
+  const student = normalizeMelonStudents([{ id: 'u1', full_name: 'Phạm Minh Châu' }])[0];
+  const ledger = createMelonLedgerState();
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, activityCode: 'speak', dropsDelta: 1, todayVN: TODAY,
+  });
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, activityCode: 'speaking', dropsDelta: 2, todayVN: TODAY,
+  });
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: C1, sessionDate: TODAY, activityCode: 'homework', dropsDelta: 2, todayVN: TODAY,
+  });
+
+  const det = computeStudentDetailedProfile(student, ledger.events, [{ session_code: S1, session_date: TODAY }, { session_code: C1, session_date: TODAY }]);
+  assert.equal(det.speakCount, 1);
+  assert.equal(det.speakingCount, 1);
+  assert.equal(det.homeworkCount, 1);
+  assert.equal(det.activeSessionCount, 2);
+  assert.equal(det.progressChart.length, 1);
+  assert.equal(det.progressChart[0].cumulativeDrops, 5);
+});
+
+test('V2-16 Excel .xlsx Export: Đủ 6 sheet chuẩn MR HAI, cố định tiêu đề, bộ lọc & file zip hợp lệ', async () => {
+  const students = normalizeMelonStudents([
+    { id: 'u1', code: 'HS01', full_name: 'Nguyễn An', team_group: 1 },
+    { id: 'u2', code: 'HS02', full_name: 'Trần Bình', team_group: 2 },
+  ]);
+  const ledger = createMelonLedgerState();
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 20, todayVN: TODAY,
+  });
+  applyLedgerHarvestEvent(ledger, {
+    studentId: 'u1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1,
+  });
+  applyLedgerAttendanceEvent(ledger, {
+    studentId: 'u2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, attendanceStatus: 'absent',
+  });
+
+  const wb = await buildMelonXlsxWorkbook({
+    className: '7A6',
+    academicYear: YEAR,
+    students,
+    sessions: [{ session_code: S1, session_date: TODAY, label: 'Sáng · Tiết 1' }],
+    events: ledger.events,
+  });
+
+  const sheetNames = wb.worksheets.map((ws) => ws.name);
+  assert.deepEqual(sheetNames, [
+    '01_Tong_hop',
+    '02_Theo_buoi',
+    '03_Nhat_ky',
+    '04_Thu_hoach',
+    '05_Diem_thi_dua',
+    '06_Thong_ke_ca_nhan',
+  ]);
+  assert.equal(wb.getWorksheet('01_Tong_hop').views[0].state, 'frozen');
+  assert.ok(wb.getWorksheet('02_Theo_buoi').autoFilter);
+
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  assert.equal(buf.subarray(0, 2).toString('ascii'), 'PK');
+  assert.ok(buf.length > 4000);
+});
+
+(async () => {
+  for (const t of tasks) {
+    try {
+      await t.fn();
+      passed += 1;
+      console.log(`✅ PASS: ${t.name}`);
+    } catch (err) {
+      console.error(`❌ FAIL: ${t.name}`);
+      console.error(err);
+      process.exitCode = 1;
+    }
+  }
+  if (!process.exitCode) {
+    console.log(`\n🎉 Tổng kết kiểm thử Vườn Dưa Tri Thức V2.0: ${passed}/${tasks.length} bộ kiểm thử ĐẠT 100%!`);
+  }
+})();

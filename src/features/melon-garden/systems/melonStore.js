@@ -1,8 +1,7 @@
-// Lớp lưu trữ & đồng bộ cho Vườn Dưa Tri Thức MR HAI
-// - Ưu tiên giao dịch trên Supabase RPC (migration 004) khi lớp có UUID thật + bảng đã khởi tạo
-// - Báo lỗi rõ khi mất mạng & giữ nguyên source_event_id để thử lại không ghi trùng
-// - Không bao giờ báo "Đã lưu lên máy chủ" khi server chưa xác nhận!
-// - Hỗ trợ chế độ xem thử cục bộ minh bạch khi chưa chạy SQL migration 004
+// Lớp lưu trữ & đồng bộ cho Vườn Dưa Tri Thức MR HAI (V2.0)
+// - Hỗ trợ giao dịch Supabase RPC (tưới, thu hoạch, hoàn tác, chốt buổi, mở lại buổi)
+// - Phát tín hiệu Realtime cho Tivi trình chiếu (BroadcastChannel + Supabase Realtime) chỉ sau khi xác nhận
+// - Bảo lưu nguyên vẹn source_event_id khi lỗi mạng để thử lại không ghi trùng
 
 import { supabase } from '../../../lib/supabase';
 import {
@@ -10,15 +9,18 @@ import {
   applyLedgerHarvestEvent,
   applyLedgerUndoEvent,
   applyLedgerWaterEvent,
+  closeLedgerSession,
   createIdempotencyKey,
   createMelonLedgerState,
   mapAttendanceStatus,
   previewUndoImpact,
+  reopenLedgerSession,
 } from './melonLedgerEngine.js';
 import { DEFAULT_SESSION_SLOTS } from '../config/melonConfig.js';
 import { buildSessionCode } from '../utils/melonCalendar.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MELON_RT_CHANNEL_NAME = 'mrhai_melon_garden_rt_v2';
 
 export function isValidUuid(val) {
   return UUID_REGEX.test(String(val || ''));
@@ -30,6 +32,14 @@ function getLocalLedgerKey(classId, academicYear) {
 
 function getLocalSessionsKey(classId, academicYear) {
   return `mrhai_melon_garden_sessions_v1_${classId}_${academicYear}`;
+}
+
+function getLocalAuditKey(classId, academicYear) {
+  return `mrhai_melon_garden_audit_v2_${classId}_${academicYear}`;
+}
+
+function getLocalNotesKey(classId, academicYear) {
+  return `mrhai_melon_garden_notes_v2_${classId}_${academicYear}`;
 }
 
 function readLocalJson(key, fallback) {
@@ -50,10 +60,17 @@ function writeLocalJson(key, value) {
   }
 }
 
-/**
- * Tải danh sách sự kiện & buổi học của lớp theo năm học.
- * Tự kiểm tra xem bảng melon_events đã có trên Supabase hay chưa để báo đúng trạng thái đồng bộ.
- */
+export function broadcastMelonLiveEvent(payload) {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(MELON_RT_CHANNEL_NAME);
+    ch.postMessage({ ...payload, emittedAt: Date.now() });
+    ch.close();
+  } catch {
+    // Bỏ qua trên trình duyệt không hỗ trợ BroadcastChannel
+  }
+}
+
 export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
   const defaultSessions = [
     {
@@ -67,8 +84,8 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
 
   const localEvents = readLocalJson(getLocalLedgerKey(classId, academicYear), []);
   const localSessions = readLocalJson(getLocalSessionsKey(classId, academicYear), []);
-
-  // Tải điểm danh ngày hiện tại từ bảng attendance chung của LMS (nếu có)
+  const localAudit = readLocalJson(getLocalAuditKey(classId, academicYear), []);
+  const localNotes = readLocalJson(getLocalNotesKey(classId, academicYear), {});
   const attendanceMapByDate = {};
 
   if (!isValidUuid(classId)) {
@@ -77,12 +94,14 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
       modeReason: 'Lớp hiện tại đang dùng mã cục bộ (chưa có UUID Supabase).',
       events: localEvents,
       sessions: localSessions.length > 0 ? localSessions : defaultSessions,
+      sessionAuditLogs: localAudit,
+      teacherNotesMap: localNotes,
       attendanceMapByDate,
     };
   }
 
   try {
-    const [eventsRes, sessionsRes, attendanceRes] = await Promise.all([
+    const [eventsRes, sessionsRes, attendanceRes, auditRes, notesRes] = await Promise.all([
       supabase
         .from('melon_events')
         .select('*')
@@ -99,6 +118,18 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
         .from('attendance')
         .select('student_id, date, status')
         .eq('class_id', classId),
+      supabase
+        .from('melon_session_audit_logs')
+        .select('*')
+        .eq('class_id', classId)
+        .eq('academic_year', academicYear)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('melon_teacher_notes')
+        .select('*')
+        .eq('class_id', classId)
+        .eq('academic_year', academicYear)
+        .order('created_at', { ascending: false }),
     ]);
 
     if (!attendanceRes.error && Array.isArray(attendanceRes.data)) {
@@ -110,41 +141,54 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
 
     if (eventsRes.error) {
       const code = eventsRes.error.code || '';
-      const isMissingTable = code === '42P01' || code === 'PGRST205' || /melon_events/i.test(eventsRes.error.message || '');
+      const isMissingTable =
+        code === '42P01' || code === 'PGRST205' || /melon_events/i.test(eventsRes.error.message || '');
       if (isMissingTable) {
         return {
           mode: 'local_preview',
           modeReason: 'Chưa chạy migration 004 trên Supabase — đang lưu sổ cái xem thử cục bộ trên máy này.',
           events: localEvents,
           sessions: localSessions.length > 0 ? localSessions : defaultSessions,
+          sessionAuditLogs: localAudit,
+          teacherNotesMap: localNotes,
           attendanceMapByDate,
         };
       }
       throw eventsRes.error;
     }
 
+    const teacherNotesMap = {};
+    if (!notesRes.error && Array.isArray(notesRes.data)) {
+      for (const n of notesRes.data) {
+        const sid = String(n.student_id);
+        if (!teacherNotesMap[sid]) teacherNotesMap[sid] = [];
+        teacherNotesMap[sid].push(n);
+      }
+    }
+
     return {
       mode: 'supabase_server',
-      modeReason: 'Đã kết nối giao dịch trực tiếp với Supabase (RLS + khóa hồ sơ).',
+      modeReason: 'Đã kết nối giao dịch trực tiếp với Supabase (RLS + khóa hồ sơ + Realtime).',
       events: Array.isArray(eventsRes.data) ? eventsRes.data : [],
       sessions: Array.isArray(sessionsRes.data) && sessionsRes.data.length > 0 ? sessionsRes.data : defaultSessions,
+      sessionAuditLogs: !auditRes.error && Array.isArray(auditRes.data) ? auditRes.data : [],
+      teacherNotesMap,
       attendanceMapByDate,
     };
   } catch (err) {
     return {
       mode: 'offline_error',
-      modeReason: `Không thể kết nối máy chủ Supabase (${err?.message || 'Mất mạng'}). Dữ liệu tạm thời hiển thị từ bản lưu gần nhất.`,
+      modeReason: `Không thể kết nối máy chủ Supabase (${err?.message || 'Mất mạng'}).`,
       error: err?.message || 'Lỗi kết nối mạng',
       events: localEvents,
       sessions: localSessions.length > 0 ? localSessions : defaultSessions,
+      sessionAuditLogs: localAudit,
+      teacherNotesMap: localNotes,
       attendanceMapByDate,
     };
   }
 }
 
-/**
- * Lưu thêm một buổi học mới trong ngày (hỗ trợ nhiều buổi trong cùng 1 ngày)
- */
 export async function ensureMelonSession({ mode, classId, academicYear, sessionDate, sessionSlot, label }) {
   const sessionCode = buildSessionCode(sessionDate, sessionSlot);
   const newSession = {
@@ -172,9 +216,7 @@ export async function ensureMelonSession({ mode, classId, academicYear, sessionD
       .select()
       .single();
 
-    if (error) {
-      throw new Error(error.message || 'Không thể tạo buổi học trên Supabase.');
-    }
+    if (error) throw new Error(error.message || 'Không thể tạo buổi học trên Supabase.');
     return data || newSession;
   }
 
@@ -185,12 +227,10 @@ export async function ensureMelonSession({ mode, classId, academicYear, sessionD
   return newSession;
 }
 
-/**
- * Ghi nhận hoạt động tưới nước (chống trùng theo sourceEventId)
- */
 export async function recordMelonActivity({
   mode,
   currentEvents,
+  currentSessions = [],
   classId,
   studentId,
   academicYear,
@@ -209,6 +249,7 @@ export async function recordMelonActivity({
   isAssignedTeacher = true,
   todayVN,
   sessionAttendanceOverride,
+  verifiedLearningOutcome = true,
 }) {
   if (mode === 'supabase_server' && isValidUuid(classId) && isValidUuid(studentId)) {
     const { data, error } = await supabase.rpc('melon_record_activity', {
@@ -240,6 +281,10 @@ export async function recordMelonActivity({
         ? [...currentEvents, insertedEvent]
         : currentEvents;
 
+    if (insertedEvent && !data?.idempotent_replay) {
+      broadcastMelonLiveEvent({ classId, academicYear, event: insertedEvent });
+    }
+
     return {
       confirmedByServer: true,
       idempotentReplay: Boolean(data?.idempotent_replay),
@@ -248,8 +293,7 @@ export async function recordMelonActivity({
     };
   }
 
-  // Bản xem thử cục bộ chạy đúng lõi ledger engine
-  const ledger = createMelonLedgerState(currentEvents);
+  const ledger = createMelonLedgerState(currentEvents, currentSessions);
   const res = applyLedgerWaterEvent(ledger, {
     studentId,
     classId,
@@ -267,9 +311,14 @@ export async function recordMelonActivity({
     isAssignedTeacher,
     todayVN,
     sessionAttendanceOverride,
+    verifiedLearningOutcome,
   });
 
   writeLocalJson(getLocalLedgerKey(classId, academicYear), ledger.events);
+  if (res.event && !res.idempotentReplay) {
+    broadcastMelonLiveEvent({ classId, academicYear, event: res.event });
+  }
+
   return {
     confirmedByServer: false,
     idempotentReplay: res.idempotentReplay,
@@ -278,12 +327,10 @@ export async function recordMelonActivity({
   };
 }
 
-/**
- * Thu hoạch 1 quả hoặc tất cả quả chín (giao dịch nguyên tử, khóa hồ sơ, mỗi mã vụ thưởng 1 lần)
- */
 export async function harvestMelonAction({
   mode,
   currentEvents,
+  currentSessions = [],
   classId,
   studentId,
   academicYear,
@@ -322,6 +369,10 @@ export async function harvestMelonAction({
         ? [...currentEvents, insertedEvent]
         : currentEvents;
 
+    if (insertedEvent && !data?.idempotent_replay) {
+      broadcastMelonLiveEvent({ classId, academicYear, event: insertedEvent });
+    }
+
     return {
       confirmedByServer: true,
       idempotentReplay: Boolean(data?.idempotent_replay),
@@ -332,7 +383,7 @@ export async function harvestMelonAction({
     };
   }
 
-  const ledger = createMelonLedgerState(currentEvents);
+  const ledger = createMelonLedgerState(currentEvents, currentSessions);
   const res = applyLedgerHarvestEvent(ledger, {
     studentId,
     classId,
@@ -349,6 +400,10 @@ export async function harvestMelonAction({
   });
 
   writeLocalJson(getLocalLedgerKey(classId, academicYear), ledger.events);
+  if (res.event && !res.idempotentReplay) {
+    broadcastMelonLiveEvent({ classId, academicYear, event: res.event });
+  }
+
   return {
     confirmedByServer: false,
     idempotentReplay: res.idempotentReplay,
@@ -359,12 +414,10 @@ export async function harvestMelonAction({
   };
 }
 
-/**
- * Cập nhật điểm danh cho 1 buổi học
- */
 export async function recordMelonAttendance({
   mode,
   currentEvents,
+  currentSessions = [],
   classId,
   studentId,
   academicYear,
@@ -377,8 +430,7 @@ export async function recordMelonAttendance({
   isAssignedTeacher = true,
   sessionAttendanceOverride,
 }) {
-  // Kiểm tra điều kiện nghiệp vụ trước (không cho đổi sang Vắng khi buổi đã ghi hoạt động)
-  const ledger = createMelonLedgerState(currentEvents);
+  const ledger = createMelonLedgerState(currentEvents, currentSessions);
   const res = applyLedgerAttendanceEvent(ledger, {
     studentId,
     classId,
@@ -422,24 +474,15 @@ export async function recordMelonAttendance({
       throw err;
     }
 
-    return {
-      confirmedByServer: true,
-      event: data,
-      events: [...currentEvents, data],
-    };
+    broadcastMelonLiveEvent({ classId, academicYear, event: data });
+    return { confirmedByServer: true, event: data, events: [...currentEvents, data] };
   }
 
   writeLocalJson(getLocalLedgerKey(classId, academicYear), ledger.events);
-  return {
-    confirmedByServer: false,
-    event: res.event,
-    events: ledger.events,
-  };
+  broadcastMelonLiveEvent({ classId, academicYear, event: res.event });
+  return { confirmedByServer: false, event: res.event, events: ledger.events };
 }
 
-/**
- * Xem trước & thực thi hoàn tác bằng giao dịch đảo
- */
 export function getUndoPreview(currentEvents, targetEventId) {
   const ledger = createMelonLedgerState(currentEvents);
   return previewUndoImpact(ledger, targetEventId);
@@ -448,6 +491,7 @@ export function getUndoPreview(currentEvents, targetEventId) {
 export async function undoMelonEventAction({
   mode,
   currentEvents,
+  currentSessions = [],
   classId,
   academicYear,
   targetEventId,
@@ -488,18 +532,18 @@ export async function undoMelonEventAction({
     }
 
     const undoEv = data?.event;
-    const nextEvents = undoEv ? [...currentEvents, undoEv] : currentEvents;
+    if (undoEv) broadcastMelonLiveEvent({ classId, academicYear, event: undoEv });
     return {
       confirmedByServer: true,
       requiresConfirmation: false,
       pointsDeducted: Number(data?.points_deducted) || 0,
       cropsVoided: Number(data?.crops_voided) || 0,
       event: undoEv,
-      events: nextEvents,
+      events: undoEv ? [...currentEvents, undoEv] : currentEvents,
     };
   }
 
-  const ledger = createMelonLedgerState(currentEvents);
+  const ledger = createMelonLedgerState(currentEvents, currentSessions);
   const res = applyLedgerUndoEvent(ledger, {
     targetEventId,
     confirmPointImpact,
@@ -511,15 +555,11 @@ export async function undoMelonEventAction({
   });
 
   if (res.requiresConfirmation) {
-    return {
-      confirmedByServer: false,
-      requiresConfirmation: true,
-      impact: res.impact,
-      events: currentEvents,
-    };
+    return { confirmedByServer: false, requiresConfirmation: true, impact: res.impact, events: currentEvents };
   }
 
   writeLocalJson(getLocalLedgerKey(classId, academicYear), ledger.events);
+  broadcastMelonLiveEvent({ classId, academicYear, event: res.event });
   return {
     confirmedByServer: false,
     requiresConfirmation: false,
@@ -528,4 +568,140 @@ export async function undoMelonEventAction({
     event: res.event,
     events: ledger.events,
   };
+}
+
+export async function closeMelonSessionAction({
+  mode,
+  currentSessions = [],
+  currentAuditLogs = [],
+  classId,
+  academicYear,
+  sessionCode,
+  sessionDate,
+  sessionSlot = 'S1',
+  label = 'Buổi chính',
+  teacherNote = '',
+  summarySnapshot = {},
+  recordedBy = 'teacher',
+  actorRole = 'teacher',
+  isAssignedTeacher = true,
+}) {
+  if (mode === 'supabase_server' && isValidUuid(classId)) {
+    const { data, error } = await supabase.rpc('melon_close_session', {
+      p_class_id: classId,
+      p_academic_year: academicYear,
+      p_session_code: sessionCode,
+      p_session_date: sessionDate,
+      p_session_slot: sessionSlot,
+      p_session_label: label,
+      p_teacher_note: teacherNote || null,
+      p_summary_snapshot: summarySnapshot,
+    });
+    if (error) throw new Error(error.message || 'Không thể chốt buổi học trên Supabase.');
+    const updatedSession = data?.session;
+    const nextSessions = currentSessions.some((s) => s.session_code === sessionCode)
+      ? currentSessions.map((s) => (s.session_code === sessionCode ? updatedSession : s))
+      : [...currentSessions, updatedSession];
+    return { confirmedByServer: true, session: updatedSession, sessions: nextSessions, auditLogs: currentAuditLogs };
+  }
+
+  const ledger = createMelonLedgerState([], currentSessions);
+  const res = closeLedgerSession(ledger, {
+    sessionCode,
+    sessionDate,
+    sessionSlot,
+    label,
+    teacherNote,
+    summarySnapshot,
+    recordedBy,
+    actorRole,
+    isAssignedTeacher,
+  });
+  const nextAudit = [res.audit, ...currentAuditLogs];
+  writeLocalJson(getLocalSessionsKey(classId, academicYear), ledger.sessions);
+  writeLocalJson(getLocalAuditKey(classId, academicYear), nextAudit);
+  return { confirmedByServer: false, session: res.session, sessions: ledger.sessions, auditLogs: nextAudit };
+}
+
+export async function reopenMelonSessionAction({
+  mode,
+  currentSessions = [],
+  currentAuditLogs = [],
+  classId,
+  academicYear,
+  sessionCode,
+  reason = '',
+  recordedBy = 'teacher',
+  actorRole = 'teacher',
+  isAssignedTeacher = true,
+}) {
+  if (mode === 'supabase_server' && isValidUuid(classId)) {
+    const { data, error } = await supabase.rpc('melon_reopen_session', {
+      p_class_id: classId,
+      p_academic_year: academicYear,
+      p_session_code: sessionCode,
+      p_reason: reason,
+    });
+    if (error) throw new Error(error.message || 'Không thể mở lại buổi học trên Supabase.');
+    const updatedSession = data?.session;
+    const nextSessions = currentSessions.map((s) => (s.session_code === sessionCode ? updatedSession : s));
+    return { confirmedByServer: true, session: updatedSession, sessions: nextSessions, auditLogs: currentAuditLogs };
+  }
+
+  const ledger = createMelonLedgerState([], currentSessions);
+  const res = reopenLedgerSession(ledger, {
+    sessionCode,
+    reason,
+    recordedBy,
+    actorRole,
+    isAssignedTeacher,
+  });
+  const nextAudit = [res.audit, ...currentAuditLogs];
+  writeLocalJson(getLocalSessionsKey(classId, academicYear), ledger.sessions);
+  writeLocalJson(getLocalAuditKey(classId, academicYear), nextAudit);
+  return { confirmedByServer: false, session: res.session, sessions: ledger.sessions, auditLogs: nextAudit };
+}
+
+export async function saveMelonTeacherNote({
+  mode,
+  currentNotesMap = {},
+  classId,
+  studentId,
+  academicYear,
+  note,
+  recordedBy = 'teacher',
+}) {
+  const cleanNote = String(note || '').trim();
+  if (!cleanNote) throw new Error('Vui lòng nhập nội dung nhận xét.');
+
+  const sid = String(studentId);
+  if (mode === 'supabase_server' && isValidUuid(classId) && isValidUuid(studentId)) {
+    const { data, error } = await supabase
+      .from('melon_teacher_notes')
+      .insert({
+        class_id: classId,
+        student_id: studentId,
+        academic_year: academicYear,
+        note: cleanNote,
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message || 'Không thể lưu nhận xét giáo viên lên Supabase.');
+    const nextMap = { ...currentNotesMap, [sid]: [data, ...(currentNotesMap[sid] || [])] };
+    return { confirmedByServer: true, noteRecord: data, teacherNotesMap: nextMap };
+  }
+
+  const localRecord = {
+    id: createIdempotencyKey('note'),
+    class_id: classId,
+    student_id: sid,
+    academic_year: academicYear,
+    note: cleanNote,
+    recorded_by: recordedBy,
+    created_at: new Date().toISOString(),
+  };
+  const nextMap = { ...currentNotesMap, [sid]: [localRecord, ...(currentNotesMap[sid] || [])] };
+  writeLocalJson(getLocalNotesKey(classId, academicYear), nextMap);
+  return { confirmedByServer: false, noteRecord: localRecord, teacherNotesMap: nextMap };
 }

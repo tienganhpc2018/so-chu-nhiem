@@ -6,12 +6,18 @@ import {
   Minimize2,
   Volume2,
   VolumeX,
+  Music,
+  MessageSquareQuote,
   X,
   Plus,
   Cloud,
   HardDrive,
   WifiOff,
   RefreshCw,
+  Tv,
+  Smartphone,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { MELON_ART_ASSETS } from '../config/melonConfig';
 
@@ -22,18 +28,23 @@ export const MelonGardenHeader = ({
   academicYear = '2026-2027',
   sessions = [],
   activeSessionCode = '',
+  isSessionClosed = false,
   syncMode = 'local_preview',
   syncReason = '',
-  soundEnabled = true,
+  audioSettings = { bgmEnabled: false, sfxEnabled: true, praiseEnabled: true },
   isFullscreen = false,
   canUndo = false,
   isModal = false,
+  isReadOnly = false,
   onSelectClass,
   onSelectSession,
   onAddSession,
+  onOpenCloseSession,
+  onOpenTeacherControl,
+  onOpenTvMode,
   onOpenReport,
   onUndoLast,
-  onToggleSound,
+  onUpdateAudioSettings,
   onToggleFullscreen,
   onRefreshSync,
   onClose,
@@ -43,10 +54,10 @@ export const MelonGardenHeader = ({
       return (
         <span
           title={syncReason}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-bold"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[10.5px] font-bold"
         >
-          <Cloud className="w-3.5 h-3.5" />
-          <span>Đã đồng bộ Supabase</span>
+          <Cloud className="w-3 h-3" />
+          <span>Supabase</span>
         </span>
       );
     }
@@ -54,54 +65,60 @@ export const MelonGardenHeader = ({
       return (
         <span
           title={syncReason}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-300/50 text-rose-100 text-[11px] font-bold"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-300/50 text-rose-100 text-[10.5px] font-bold"
         >
-          <WifiOff className="w-3.5 h-3.5" />
-          <span>Mất kết nối máy chủ</span>
+          <WifiOff className="w-3 h-3" />
+          <span>Mất mạng</span>
         </span>
       );
     }
     return (
       <span
         title={syncReason}
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/20 border border-amber-200/40 text-amber-100 text-[11px] font-bold"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/20 border border-amber-200/40 text-amber-100 text-[10.5px] font-bold"
       >
-        <HardDrive className="w-3.5 h-3.5" />
+        <HardDrive className="w-3 h-3" />
         <span>Xem thử cục bộ</span>
       </span>
     );
   };
 
   return (
-    <header className="bg-[#104735] text-white px-3 py-1.5 flex flex-wrap items-center gap-2 border-b border-[#0b3527]">
+    <header className="bg-[#104735] text-white px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-[#0b3527]">
       {/* Mai An Tiêm Mascot & Title */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <img
           src={MELON_ART_ASSETS.hero}
           alt="Mai An Tiêm - Vườn dưa tri thức"
-          className="h-11 w-auto object-contain shrink-0 drop-shadow-sm"
+          className="h-10 w-auto object-contain shrink-0 drop-shadow-sm"
         />
         <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg sm:text-xl font-black tracking-tight leading-tight text-white">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h1 className="text-base sm:text-lg font-black tracking-tight leading-tight text-white">
               Vườn dưa tri thức
             </h1>
             {renderSyncBadge()}
+            {isSessionClosed && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                <Lock className="w-2.5 h-2.5" />
+                ĐÃ CHỐT
+              </span>
+            )}
           </div>
-          <div className="text-[11px] text-emerald-100/90 font-medium truncate">
-            MR HAI · {currentClass ? `Lớp ${currentClass.name}` : 'Chưa chọn lớp'} · {studentCount} HS · Năm học {academicYear}
+          <div className="text-[10.5px] text-emerald-100/90 font-medium truncate">
+            MR HAI · {currentClass ? `Lớp ${currentClass.name}` : 'Chưa chọn lớp'} · {studentCount} HS · {academicYear}
           </div>
         </div>
       </div>
 
-      {/* Bộ chọn Lớp & Buổi học */}
-      <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+      {/* Bộ điều khiển V2.0 */}
+      <div className="flex items-center gap-1 sm:gap-1.5 ml-auto flex-wrap">
         {classes.length > 0 && (
           <select
             aria-label="Chọn lớp"
             value={currentClass?.id || ''}
             onChange={(e) => onSelectClass?.(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-[#fffef6] text-[#184837] border border-[#d6dfcb] text-xs font-extrabold outline-none focus:ring-2 focus:ring-amber-300"
+            className="px-2 py-1.5 rounded-xl bg-[#fffef6] text-[#184837] border border-[#d6dfcb] text-xs font-extrabold outline-none"
           >
             {classes.map((cls) => (
               <option key={cls.id} value={cls.id}>
@@ -116,69 +133,135 @@ export const MelonGardenHeader = ({
             aria-label="Chọn buổi học trong ngày"
             value={activeSessionCode}
             onChange={(e) => onSelectSession?.(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-[#fffef6] text-[#184837] border border-[#d6dfcb] text-xs font-extrabold outline-none focus:ring-2 focus:ring-amber-300"
+            className="px-2 py-1.5 rounded-xl bg-[#fffef6] text-[#184837] border border-[#d6dfcb] text-xs font-extrabold outline-none max-w-[140px]"
           >
             {sessions.map((s) => (
               <option key={s.session_code} value={s.session_code}>
-                {s.label} ({s.session_slot})
+                {s.label} ({s.session_slot}){s.is_closed ? ' 🔒' : ''}
               </option>
             ))}
           </select>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={onAddSession}
+              title="Thêm buổi học mới trong cùng ngày"
+              className="p-1.5 rounded-xl bg-[#187451] hover:bg-[#1e8c63] text-white border border-emerald-400/40"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Chế độ Điều khiển ĐT & Trình chiếu Tivi */}
+        {!isReadOnly && (
           <button
             type="button"
-            onClick={onAddSession}
-            title="Thêm buổi học mới trong cùng ngày (VD: Sáng Tiết 2, Chiều Tiết 1)"
-            className="p-1.5 rounded-xl bg-[#187451] hover:bg-[#1e8c63] text-white border border-emerald-400/40 transition-colors"
+            onClick={onOpenTeacherControl}
+            title="Chế độ Điều khiển Giáo viên (tối ưu thao tác 1 tay trên điện thoại)"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 border border-sky-300/40 text-xs font-extrabold"
           >
-            <Plus className="w-4 h-4" />
+            <Smartphone className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Điều khiển</span>
           </button>
-        </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onOpenTvMode}
+          title="Chế độ Trình chiếu Tivi (toàn màn hình 8×5, ẩn thanh quản trị, tự cập nhật)"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#ffda72] hover:bg-[#f6cb52] text-[#523c09] text-xs font-black"
+        >
+          <Tv className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Tivi</span>
+        </button>
+
+        {/* Chốt buổi học / Mở lại buổi */}
+        {!isReadOnly && (
+          <button
+            type="button"
+            onClick={onOpenCloseSession}
+            title={isSessionClosed ? 'Xem tổng kết hoặc mở lại buổi đã chốt' : 'Chốt buổi học & khóa chỉnh sửa'}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black border ${
+              isSessionClosed
+                ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-300'
+                : 'bg-[#187451] hover:bg-[#1d8b62] text-white border-emerald-300/50'
+            }`}
+          >
+            {isSessionClosed ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            <span className="hidden lg:inline">{isSessionClosed ? 'Mở buổi' : 'Chốt buổi'}</span>
+          </button>
+        )}
 
         <button
           type="button"
           onClick={onOpenReport}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb] text-xs font-extrabold transition-colors"
+          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb] text-xs font-extrabold"
         >
           <BookOpen className="w-3.5 h-3.5 text-[#187451]" />
-          <span>Sổ tuần & Excel</span>
+          <span className="hidden md:inline">Báo cáo & Excel</span>
         </button>
 
         <button
           type="button"
           onClick={onUndoLast}
-          disabled={!canUndo}
-          title="Hoàn tác thao tác gần nhất (có xem trước nếu ảnh hưởng điểm)"
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 disabled:opacity-45 text-[#184837] border border-[#d6dfcb] text-xs font-extrabold transition-colors"
+          disabled={!canUndo || isSessionClosed}
+          title="Hoàn tác thao tác gần nhất"
+          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 disabled:opacity-40 text-[#184837] border border-[#d6dfcb] text-xs font-extrabold"
         >
           <Undo2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Hoàn tác</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleSound}
-          title={soundEnabled ? 'Tắt âm thanh tưới & thu hoạch' : 'Bật âm thanh tưới & thu hoạch'}
-          className="p-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb] transition-colors"
-        >
-          {soundEnabled ? <Volume2 className="w-4 h-4 text-[#187451]" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
-        </button>
+        {/* 3 nút bật/tắt độc lập: Nhạc nền / Hiệu ứng / Lời khen */}
+        <div className="inline-flex items-center gap-0.5 bg-white/10 p-0.5 rounded-xl border border-white/15">
+          <button
+            type="button"
+            onClick={() => onUpdateAudioSettings?.({ bgmEnabled: !audioSettings.bgmEnabled })}
+            title={audioSettings.bgmEnabled ? 'Tắt nhạc nền' : 'Bật nhạc nền'}
+            className={`p-1.5 rounded-lg transition-colors ${
+              audioSettings.bgmEnabled ? 'bg-emerald-500 text-white' : 'text-emerald-100/70 hover:bg-white/10'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateAudioSettings?.({ sfxEnabled: !audioSettings.sfxEnabled })}
+            title={audioSettings.sfxEnabled ? 'Tắt hiệu ứng âm thanh' : 'Bật hiệu ứng âm thanh'}
+            className={`p-1.5 rounded-lg transition-colors ${
+              audioSettings.sfxEnabled ? 'bg-emerald-500 text-white' : 'text-emerald-100/70 hover:bg-white/10'
+            }`}
+          >
+            {audioSettings.sfxEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateAudioSettings?.({ praiseEnabled: !audioSettings.praiseEnabled })}
+            title={audioSettings.praiseEnabled ? 'Tắt giọng đọc lời khen' : 'Bật giọng đọc lời khen'}
+            className={`p-1.5 rounded-lg transition-colors ${
+              audioSettings.praiseEnabled ? 'bg-amber-400 text-[#523c09]' : 'text-emerald-100/70 hover:bg-white/10'
+            }`}
+          >
+            <MessageSquareQuote className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={onRefreshSync}
-          title="Tải lại đồng bộ dữ liệu"
-          className="p-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb] transition-colors"
+          title="Tải lại đồng bộ"
+          className="p-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb]"
         >
-          <RefreshCw className="w-4 h-4 text-[#187451]" />
+          <RefreshCw className="w-3.5 h-3.5 text-[#187451]" />
         </button>
 
         <button
           type="button"
           onClick={onToggleFullscreen}
-          title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình (tối ưu 8×5 trên Tivi)'}
-          className="p-1.5 rounded-xl bg-[#ffda72] hover:bg-[#f6cb52] text-[#523c09] font-black transition-colors"
+          title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình (8×5 trên Tivi)'}
+          className="p-1.5 rounded-xl bg-[#fffef6] hover:bg-amber-50 text-[#184837] border border-[#d6dfcb]"
         >
-          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>
 
         {isModal && (
@@ -186,9 +269,9 @@ export const MelonGardenHeader = ({
             type="button"
             onClick={onClose}
             title="Đóng Vườn dưa tri thức"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Đóng</span>
           </button>
         )}

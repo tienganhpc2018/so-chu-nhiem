@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { RefreshCw, WifiOff, Lock } from 'lucide-react';
 import '../styles/melonGarden.css';
 import {
   DEFAULT_SESSION_SLOTS,
   MELON_ART_CREDIT,
   getAcademicYearFromDate,
-  playMelonSound,
+  pickPraisePhrase,
 } from '../config/melonConfig';
 import {
   buildSessionCode,
@@ -17,11 +18,14 @@ import {
   shiftWeekMonday,
 } from '../utils/melonCalendar';
 import {
+  computeSessionSummary,
   computeStudentMelonState,
   createIdempotencyKey,
   normalizeMelonStudents,
 } from '../systems/melonLedgerEngine';
 import {
+  MELON_RT_CHANNEL_NAME,
+  closeMelonSessionAction,
   ensureMelonSession,
   getUndoPreview,
   harvestMelonAction,
@@ -29,27 +33,34 @@ import {
   loadMelonGardenData,
   recordMelonActivity,
   recordMelonAttendance,
+  reopenMelonSessionAction,
+  saveMelonTeacherNote,
   undoMelonEventAction,
 } from '../systems/melonStore';
+import { melonAudio } from '../systems/melonAudioEngine';
 import {
   exportHarvestLedgerExcel,
   exportPersonalLogExcel,
   exportSessionWeeklyExcel,
 } from '../utils/melonExcelExport';
+import { exportMelonXlsxFile } from '../utils/melonXlsxExport';
 import { supabase } from '../../../lib/supabase';
 import { MelonGardenHeader } from './MelonGardenHeader';
 import { MelonWeekNav } from './MelonWeekNav';
 import { MelonToolbar } from './MelonToolbar';
 import { MelonTile } from './MelonTile';
 import { MelonStudentDrawer } from './MelonStudentDrawer';
+import { MelonStudentProfileModal } from './MelonStudentProfileModal';
 import { MelonReportModal } from './MelonReportModal';
 import { MelonUndoPreviewModal } from './MelonUndoPreviewModal';
+import { MelonSessionCloseModal } from './MelonSessionCloseModal';
+import { MelonTeacherControlView } from './MelonTeacherControlView';
+import { MelonTvPresentationOverlay } from './MelonTvPresentationOverlay';
 
-/**
- * Module thống nhất Vườn Dưa Tri Thức MR HAI:
- * - Dùng chung cho cả Sidebar (Thi đua -> Vườn dưa), Sổ Nề Nếp 4.0 và MR HAI Game Center.
- * - Mở thẳng toàn cảnh lưới 8x5 (desktop 1366x768 & 1920x1080), 5 cột tablet, 2 cột điện thoại.
- */
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
 export default function MelonGardenView({
   classes = [],
   currentClass = null,
@@ -63,6 +74,9 @@ export default function MelonGardenView({
   const rootRef = useRef(null);
   const busyStudentsRef = useRef(new Set());
   const toastTimerRef = useRef(null);
+  const liveBannerTimerRef = useRef(null);
+  const mountedAtRef = useRef(Date.now());
+  const animatedEventIdsRef = useRef(new Set());
 
   const todayVN = useMemo(() => getTodayVN(), []);
   const [selectedDate, setSelectedDate] = useState(todayVN);
@@ -70,6 +84,8 @@ export default function MelonGardenView({
   const [academicYear, setAcademicYear] = useState(() => getAcademicYearFromDate(todayVN));
 
   const [sessions, setSessions] = useState([]);
+  const [sessionAuditLogs, setSessionAuditLogs] = useState([]);
+  const [teacherNotesMap, setTeacherNotesMap] = useState({});
   const [activeSlot, setActiveSlot] = useState('S1');
   const [events, setEvents] = useState([]);
   const [attendanceMapByDate, setAttendanceMapByDate] = useState({});
@@ -77,19 +93,34 @@ export default function MelonGardenView({
   const [syncReason, setSyncReason] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const [displayMode, setDisplayMode] = useState('overview'); // 'overview' | 'controller'
+  const [tvMode, setTvMode] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'ripe' | 'unrecorded'
+  const [filterMode, setFilterMode] = useState('all');
   const [batchMode, setBatchMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchReason, setBatchReason] = useState('');
 
   const [activeStudentId, setActiveStudentId] = useState(null);
-  const [wateringFxIds, setWateringFxIds] = useState({});
-  const [harvestPraise, setHarvestPraise] = useState(null);
+  const [profileStudentId, setProfileStudentId] = useState(null);
   const [showReport, setShowReport] = useState(false);
+  const [showCloseSession, setShowCloseSession] = useState(false);
   const [undoPreview, setUndoPreview] = useState(null);
 
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [wateringFxIds, setWateringFxIds] = useState({});
+  const [highlightedIds, setHighlightedIds] = useState({});
+  const [floatingDeltas, setFloatingDeltas] = useState({});
+  const [flowerFxIds, setFlowerFxIds] = useState({});
+  const [harvestPraise, setHarvestPraise] = useState(null);
+  const [liveBanner, setLiveBanner] = useState(null);
+
+  const [audioSettings, setAudioSettings] = useState({
+    bgmEnabled: false,
+    sfxEnabled: true,
+    praiseEnabled: true,
+    muteLocalInController: true,
+  });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -105,10 +136,7 @@ export default function MelonGardenView({
     !teacherProfile?.id ||
     String(currentClass.teacher_id) === String(teacherProfile.id);
 
-  const activeSessionCode = useMemo(
-    () => buildSessionCode(selectedDate, activeSlot),
-    [selectedDate, activeSlot]
-  );
+  const activeSessionCode = useMemo(() => buildSessionCode(selectedDate, activeSlot), [selectedDate, activeSlot]);
 
   const dateSessions = useMemo(() => {
     const forDay = sessions.filter((s) => s.session_date === selectedDate);
@@ -120,6 +148,7 @@ export default function MelonGardenView({
         session_date: selectedDate,
         session_slot: defaultSlot.slot,
         label: defaultSlot.label,
+        is_closed: false,
       },
     ];
   }, [sessions, selectedDate, activeSlot]);
@@ -129,7 +158,8 @@ export default function MelonGardenView({
     [dateSessions, activeSessionCode]
   );
 
-  // Chuẩn hóa danh sách học sinh thật từ LMS (hỗ trợ lọc học sinh nếu đăng nhập vai trò student)
+  const isSessionClosed = Boolean(activeSessionObj?.is_closed);
+
   const normalizedStudents = useMemo(() => {
     const all = normalizeMelonStudents(rawStudents);
     if (isReadOnly && teacherProfile?.id) {
@@ -138,11 +168,81 @@ export default function MelonGardenView({
     return all;
   }, [rawStudents, isReadOnly, teacherProfile?.id]);
 
+  // Đồng bộ cài đặt âm thanh & tắt khi rời khỏi module
+  useEffect(() => {
+    melonAudio.applySettings({
+      ...audioSettings,
+      muteLocalInController: displayMode === 'controller' && audioSettings.muteLocalInController,
+    });
+  }, [audioSettings, displayMode]);
+
+  useEffect(() => () => melonAudio.stopAll(), []);
+
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2600);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2800);
   }, []);
+
+  const triggerLiveEffects = useCallback(
+    (student, ev, { stageUp = false, isFlowering = false, justRipened = false } = {}) => {
+      if (!student || !ev) return;
+      const evKey = String(ev.source_event_id || ev.id);
+      if (animatedEventIdsRef.current.has(evKey)) return;
+      animatedEventIdsRef.current.add(evKey);
+
+      const sid = student.id;
+      const isHarvest = ev.event_type === 'harvest';
+      const deltaText = isHarvest ? `🍉 +${ev.points_delta}đ` : `+${ev.drops_delta} 💧`;
+
+      setHighlightedIds((p) => ({ ...p, [sid]: Date.now() }));
+      setFloatingDeltas((p) => ({ ...p, [sid]: deltaText }));
+      if (!isHarvest) setWateringFxIds((p) => ({ ...p, [sid]: Date.now() }));
+      if (isFlowering) setFlowerFxIds((p) => ({ ...p, [sid]: Date.now() }));
+
+      setTimeout(() => {
+        setWateringFxIds((p) => { const c = { ...p }; delete c[sid]; return c; });
+        setFlowerFxIds((p) => { const c = { ...p }; delete c[sid]; return c; });
+      }, 900);
+      setTimeout(() => {
+        setFloatingDeltas((p) => { const c = { ...p }; delete c[sid]; return c; });
+      }, 1500);
+      setTimeout(() => {
+        setHighlightedIds((p) => { const c = { ...p }; delete c[sid]; return c; });
+      }, 2600);
+
+      // Thông báo nổi trên TV Presentation Mode
+      const praise = pickPraisePhrase({ isRipe: justRipened, isHarvest });
+      setLiveBanner({
+        studentName: student.fullName,
+        dropsText: isHarvest ? `thu hoạch +${ev.points_delta} điểm thi đua!` : `+${ev.drops_delta} giọt nước`,
+        reasonText: `${ev.label} · ${praise}`,
+        isHarvest,
+      });
+      clearTimeout(liveBannerTimerRef.current);
+      liveBannerTimerRef.current = setTimeout(() => setLiveBanner(null), 3200);
+
+      if (isHarvest) {
+        melonAudio.playSfx('harvest');
+        melonAudio.speakPraise(`${praise} ${student.fullName} thu hoạch thành công!`);
+        if (!prefersReducedMotion()) {
+          confetti({ particleCount: 70, spread: 75, origin: { y: 0.62 } });
+        }
+      } else if (justRipened) {
+        melonAudio.playSfx('ripe');
+        melonAudio.speakPraise(`Dưa của ${student.fullName} đã chín rồi!`);
+      } else if (isFlowering) {
+        melonAudio.playSfx('flower');
+        melonAudio.speakPraise(praise);
+      } else if (stageUp) {
+        melonAudio.playSfx('stageUp');
+        melonAudio.speakPraise(praise);
+      } else {
+        melonAudio.playSfx('water');
+      }
+    },
+    []
+  );
 
   const refreshData = useCallback(async () => {
     if (!currentClass?.id) {
@@ -160,7 +260,11 @@ export default function MelonGardenView({
     setSyncReason(res.modeReason || '');
     setEvents(res.events || []);
     setSessions(res.sessions || []);
+    setSessionAuditLogs(res.sessionAuditLogs || []);
+    setTeacherNotesMap(res.teacherNotesMap || {});
     setAttendanceMapByDate(res.attendanceMapByDate || {});
+    // Đánh dấu mọi sự kiện cũ đã tồn tại khi tải/kết nối lại -> KHÔNG phát lại hiệu ứng cũ!
+    (res.events || []).forEach((ev) => animatedEventIdsRef.current.add(String(ev.source_event_id || ev.id)));
     setLoading(false);
   }, [currentClass?.id, academicYear, selectedDate]);
 
@@ -168,40 +272,52 @@ export default function MelonGardenView({
     refreshData();
   }, [refreshData]);
 
-  // Đồng bộ giữa Tivi và Điện thoại sau khi server Supabase xác nhận (Realtime) hoặc tab cục bộ
+  // Đồng bộ Realtime Điện thoại -> Tivi (Supabase Realtime + BroadcastChannel) KHÔNG cần F5 & KHÔNG phát lại hiệu ứng cũ
   useEffect(() => {
     if (!currentClass?.id) return undefined;
 
-    if (syncMode === 'supabase_server' && isValidUuid(currentClass.id)) {
-      const channel = supabase
-        .channel(`melon_events_${currentClass.id}_${academicYear}`)
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'melon_events',
-            filter: `class_id=eq.${currentClass.id}`,
-          },
-          () => {
-            refreshData();
-          }
-        )
-        .subscribe();
+    const handleIncomingLiveEvent = (ev) => {
+      if (!ev || String(ev.class_id) !== String(currentClass.id)) return;
+      const evTime = ev.created_at ? new Date(ev.created_at).getTime() : Date.now();
+      setEvents((prev) =>
+        prev.some((e) => e.source_event_id === ev.source_event_id || e.id === ev.id) ? prev : [...prev, ev]
+      );
+      if (evTime >= mountedAtRef.current - 500 && (ev.event_type === 'water' || ev.event_type === 'harvest')) {
+        const st = normalizedStudents.find((s) => s.id === String(ev.student_id));
+        if (st) triggerLiveEffects(st, ev);
+      }
+    };
 
-      return () => {
-        supabase.removeChannel(channel);
+    let bc = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel(MELON_RT_CHANNEL_NAME);
+      bc.onmessage = (msg) => {
+        if (msg?.data?.event) handleIncomingLiveEvent(msg.data.event);
       };
     }
 
-    const onStorage = (ev) => {
-      if (ev.key && ev.key.includes(`mrhai_melon_garden_ledger_v1_${currentClass.id}`)) {
-        refreshData();
-      }
+    let channel = null;
+    if (syncMode === 'supabase_server' && isValidUuid(currentClass.id)) {
+      channel = supabase
+        .channel(`melon_live_${currentClass.id}_${academicYear}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'melon_events', filter: `class_id=eq.${currentClass.id}` },
+          (payload) => handleIncomingLiveEvent(payload?.new)
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'melon_sessions', filter: `class_id=eq.${currentClass.id}` },
+          () => refreshData()
+        )
+        .subscribe();
+    }
+
+    return () => {
+      if (bc) bc.close();
+      if (channel) supabase.removeChannel(channel);
     };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [syncMode, currentClass?.id, academicYear, refreshData]);
+  }, [syncMode, currentClass?.id, academicYear, normalizedStudents, triggerLiveEffects, refreshData]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -214,7 +330,6 @@ export default function MelonGardenView({
     setSelectedIds([]);
   }, [selectedDate]);
 
-  // Tính trạng thái cây dưa cho từng học sinh từ sổ cái
   const studentStateMap = useMemo(() => {
     const map = new Map();
     const dayAttendance = attendanceMapByDate[selectedDate] || {};
@@ -242,7 +357,6 @@ export default function MelonGardenView({
       if (s.isAbsent) absentCount += 1;
       else if (s.isPresent) presentCount += 1;
       else unmarkedCount += 1;
-
       sessionDrops += s.sessionDrops;
       totalPending += s.pending;
       if (!s.isAbsent) harvestablePending += s.pending;
@@ -265,6 +379,17 @@ export default function MelonGardenView({
     };
   }, [normalizedStudents, studentStateMap]);
 
+  const sessionSummary = useMemo(
+    () =>
+      computeSessionSummary(
+        normalizedStudents,
+        events,
+        activeSessionCode,
+        attendanceMapByDate[selectedDate] || {}
+      ),
+    [normalizedStudents, events, activeSessionCode, attendanceMapByDate, selectedDate]
+  );
+
   const visibleStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return normalizedStudents.filter((st) => {
@@ -284,18 +409,11 @@ export default function MelonGardenView({
     [normalizedStudents, activeStudentId]
   );
 
-  const triggerWaterFx = (studentId) => {
-    setWateringFxIds((prev) => ({ ...prev, [studentId]: Date.now() }));
-    setTimeout(() => {
-      setWateringFxIds((prev) => {
-        const copy = { ...prev };
-        delete copy[studentId];
-        return copy;
-      });
-    }, 700);
-  };
+  const profileStudent = useMemo(
+    () => normalizedStudents.find((s) => s.id === profileStudentId) || null,
+    [normalizedStudents, profileStudentId]
+  );
 
-  // Tưới nước cho 1 học sinh (hỗ trợ retry cùng sourceEventId khi mất mạng)
   const executeWaterStudent = async (student, activity, reason = '', fixedSourceEventId = null) => {
     const sourceEventId = fixedSourceEventId || createIdempotencyKey('water');
     const lockId = `water:${student.id}`;
@@ -311,6 +429,7 @@ export default function MelonGardenView({
       const res = await recordMelonActivity({
         mode: syncMode,
         currentEvents: events,
+        currentSessions: sessions,
         classId,
         studentId: student.id,
         academicYear,
@@ -332,14 +451,15 @@ export default function MelonGardenView({
       });
 
       setEvents(res.events);
-      triggerWaterFx(student.id);
       const nextState = computeStudentMelonState(student, res.events, activeSessionCode, prevState?.attendanceStatus);
-      const stageUp = nextState.artIndex > (prevState?.artIndex ?? 0);
-      playMelonSound(stageUp ? 'stageUp' : 'water', soundEnabled);
+      const stageUp = nextState.stageNumber > (prevState?.stageNumber ?? 1);
+      const justRipened = nextState.pending > (prevState?.pending ?? 0);
+      const isFlowering = nextState.isFlowering && !prevState?.isFlowering;
 
-      const savedTag = res.confirmedByServer ? ' (đã xác nhận Supabase)' : ' (xem thử cục bộ)';
+      triggerLiveEffects(student, res.event, { stageUp, isFlowering, justRipened });
+      const savedTag = res.confirmedByServer ? ' (Supabase)' : ' (cục bộ)';
       showToast(
-        nextState.pending > (prevState?.pending ?? 0)
+        justRipened
           ? `🍉 ${student.fullName} vừa chín thêm quả dưa mới!${savedTag}`
           : `💧 ${student.fullName}: ${activity.shortLabel}${savedTag}`
       );
@@ -351,14 +471,13 @@ export default function MelonGardenView({
           retry: () => executeWaterStudent(student, activity, reason, sourceEventId),
         });
       }
-      showToast(`⚠️ ${err?.message || 'Chưa thể lưu thao tác. Vui lòng thử lại.'}`);
+      showToast(`⚠️ ${err?.message || 'Chưa thể lưu thao tác.'}`);
     } finally {
       busyStudentsRef.current.delete(lockId);
       setIsBusy(false);
     }
   };
 
-  // Tưới hàng loạt cho nhiều em có mặt / theo Tổ
   const handleBatchWater = async (activity) => {
     if (selectedIds.length === 0) return;
     if (isPastDateVN(selectedDate, todayVN) && !batchReason.trim()) {
@@ -369,16 +488,18 @@ export default function MelonGardenView({
     setIsBusy(true);
     let workingEvents = events;
     let successCount = 0;
-
     try {
       for (const sid of selectedIds) {
         const st = normalizedStudents.find((item) => item.id === sid);
-        const stState = st ? computeStudentMelonState(st, workingEvents, activeSessionCode, studentStateMap.get(sid)?.attendanceStatus) : null;
+        const stState = st
+          ? computeStudentMelonState(st, workingEvents, activeSessionCode, studentStateMap.get(sid)?.attendanceStatus)
+          : null;
         if (!st || !stState || stState.isAbsent) continue;
 
         const res = await recordMelonActivity({
           mode: syncMode,
           currentEvents: workingEvents,
+          currentSessions: sessions,
           classId,
           studentId: st.id,
           academicYear,
@@ -400,13 +521,15 @@ export default function MelonGardenView({
         });
         workingEvents = res.events;
         successCount += 1;
-        triggerWaterFx(st.id);
+        animatedEventIdsRef.current.add(String(res.event?.source_event_id || res.event?.id));
+        setWateringFxIds((p) => ({ ...p, [st.id]: Date.now() }));
+        setTimeout(() => setWateringFxIds((p) => { const c = { ...p }; delete c[st.id]; return c; }), 700);
       }
 
       setEvents(workingEvents);
       setSelectedIds([]);
       setBatchMode(false);
-      playMelonSound('water', soundEnabled);
+      melonAudio.playSfx('water');
       showToast(`💧 Đã ghi ${activity.shortLabel} cho ${successCount} học sinh có mặt!`);
     } catch (err) {
       showToast(`⚠️ ${err?.message || 'Có lỗi khi ghi nhóm.'}`);
@@ -415,7 +538,6 @@ export default function MelonGardenView({
     }
   };
 
-  // Thu hoạch 1 quả hoặc tất cả quả chín của 1 học sinh (có khóa chống nhấn kép)
   const executeHarvestStudent = async (student, quantity = 1, fixedSourceEventId = null) => {
     const sourceEventId = fixedSourceEventId || createIdempotencyKey('harv');
     const lockId = `harvest:${student.id}`;
@@ -430,6 +552,7 @@ export default function MelonGardenView({
       const res = await harvestMelonAction({
         mode: syncMode,
         currentEvents: events,
+        currentSessions: sessions,
         classId,
         studentId: student.id,
         academicYear,
@@ -444,11 +567,12 @@ export default function MelonGardenView({
       });
 
       setEvents(res.events);
-      playMelonSound('harvest', soundEnabled);
-      const praiseText = `Chúc mừng ${student.fullName}! Hái ${res.harvestedQty} quả (+${res.pointsAwarded} điểm thi đua)`;
+      const praise = pickPraisePhrase({ isHarvest: true });
+      const praiseText = `${praise} ${student.fullName} hái ${res.harvestedQty} quả (+${res.pointsAwarded} điểm thi đua)`;
       setHarvestPraise({ qty: res.harvestedQty, points: res.pointsAwarded, message: praiseText });
+      triggerLiveEffects(student, res.event);
       showToast(`🎉 ${praiseText}`);
-      onPointsChanged?.(student.id, res.pointsAwarded, praiseText);
+      onPointsChanged?.(student.id, res.pointsAwarded, `[MELON_GARDEN] ${praiseText}`);
     } catch (err) {
       if (err?.retryable) {
         setFailedRetryAction({
@@ -464,7 +588,6 @@ export default function MelonGardenView({
     }
   };
 
-  // Thu hoạch tất cả quả chín của các học sinh có mặt
   const handleHarvestAllRipe = async () => {
     const targets = normalizedStudents.filter((st) => {
       const s = studentStateMap.get(st.id);
@@ -476,7 +599,6 @@ export default function MelonGardenView({
     let workingEvents = events;
     let totalHarvested = 0;
     let totalPts = 0;
-
     try {
       for (const st of targets) {
         const s = computeStudentMelonState(st, workingEvents, activeSessionCode, studentStateMap.get(st.id)?.attendanceStatus);
@@ -484,6 +606,7 @@ export default function MelonGardenView({
         const res = await harvestMelonAction({
           mode: syncMode,
           currentEvents: workingEvents,
+          currentSessions: sessions,
           classId,
           studentId: st.id,
           academicYear,
@@ -499,11 +622,13 @@ export default function MelonGardenView({
         workingEvents = res.events;
         totalHarvested += res.harvestedQty;
         totalPts += res.pointsAwarded;
-        onPointsChanged?.(st.id, res.pointsAwarded, `Thu hoạch ${res.harvestedQty} quả Vườn dưa`);
+        animatedEventIdsRef.current.add(String(res.event?.source_event_id || res.event?.id));
+        onPointsChanged?.(st.id, res.pointsAwarded, `[MELON_GARDEN] Thu hoạch ${res.harvestedQty} quả`);
       }
 
       setEvents(workingEvents);
-      playMelonSound('harvest', soundEnabled);
+      melonAudio.playSfx('harvest');
+      if (!prefersReducedMotion()) confetti({ particleCount: 95, spread: 85, origin: { y: 0.6 } });
       showToast(`🎉 Đã thu hoạch tất cả ${totalHarvested} quả chín (+${totalPts} điểm thi đua)!`);
     } catch (err) {
       showToast(`⚠️ ${err?.message || 'Lỗi khi thu hoạch đồng loạt.'}`);
@@ -512,13 +637,13 @@ export default function MelonGardenView({
     }
   };
 
-  // Điểm danh buổi đang xem
   const handleSetAttendance = async (student, nextStatus) => {
     setIsBusy(true);
     try {
       const res = await recordMelonAttendance({
         mode: syncMode,
         currentEvents: events,
+        currentSessions: sessions,
         classId,
         studentId: student.id,
         academicYear,
@@ -539,14 +664,13 @@ export default function MelonGardenView({
     }
   };
 
-  // Tìm sự kiện gần nhất có thể hoàn tác
   const latestUndoableEvent = useMemo(() => {
-    const reversed = new Set(events.filter((e) => e.event_type === 'undo' && e.reversed_event_id).map((e) => String(e.reversed_event_id)));
+    const reversed = new Set(
+      events.filter((e) => e.event_type === 'undo' && e.reversed_event_id).map((e) => String(e.reversed_event_id))
+    );
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const ev = events[i];
-      if (ev.event_type !== 'undo' && !reversed.has(String(ev.id))) {
-        return ev;
-      }
+      if (ev.event_type !== 'undo' && !reversed.has(String(ev.id))) return ev;
     }
     return null;
   }, [events]);
@@ -556,10 +680,7 @@ export default function MelonGardenView({
     try {
       const impact = getUndoPreview(events, targetEv.id);
       const st = normalizedStudents.find((s) => s.id === String(targetEv.student_id));
-      setUndoPreview({
-        ...impact,
-        studentName: st?.fullName || targetEv.student_id,
-      });
+      setUndoPreview({ ...impact, studentName: st?.fullName || targetEv.student_id });
     } catch (err) {
       showToast(`⚠️ ${err?.message || 'Không thể xem trước hoàn tác.'}`);
     }
@@ -572,6 +693,7 @@ export default function MelonGardenView({
       const res = await undoMelonEventAction({
         mode: syncMode,
         currentEvents: events,
+        currentSessions: sessions,
         classId,
         academicYear,
         targetEventId: undoPreview.targetEvent.id,
@@ -583,9 +705,13 @@ export default function MelonGardenView({
       });
       setEvents(res.events);
       setUndoPreview(null);
-      playMelonSound('undo', soundEnabled);
+      melonAudio.playSfx('undo');
       if (res.pointsDeducted > 0) {
-        onPointsChanged?.(undoPreview.targetEvent.student_id, -res.pointsDeducted, `Hoàn tác Vườn dưa (-${res.pointsDeducted}đ)`);
+        onPointsChanged?.(
+          undoPreview.targetEvent.student_id,
+          -res.pointsDeducted,
+          `[MELON_GARDEN_UNDO] Hoàn tác (-${res.pointsDeducted}đ) · ${reason}`
+        );
       }
       showToast(
         res.pointsDeducted > 0
@@ -599,14 +725,12 @@ export default function MelonGardenView({
     }
   };
 
-  // Thêm buổi học mới trong cùng ngày (S1 -> S2 -> S3 -> C1 -> C2)
   const handleAddSessionForDay = async () => {
     const usedSlots = new Set(dateSessions.map((s) => s.session_slot));
     const nextSlotObj = DEFAULT_SESSION_SLOTS.find((s) => !usedSlots.has(s.slot)) || {
       slot: `B${dateSessions.length + 1}`,
       label: `Buổi bổ sung #${dateSessions.length + 1}`,
     };
-
     try {
       const created = await ensureMelonSession({
         mode: syncMode,
@@ -626,17 +750,92 @@ export default function MelonGardenView({
     }
   };
 
-  const handleToggleFullscreen = () => {
-    const el = rootRef.current || document.documentElement;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+  const handleConfirmCloseSession = async (teacherNote) => {
+    setIsBusy(true);
+    try {
+      const res = await closeMelonSessionAction({
+        mode: syncMode,
+        currentSessions: sessions,
+        currentAuditLogs: sessionAuditLogs,
+        classId,
+        academicYear,
+        sessionCode: activeSessionCode,
+        sessionDate: selectedDate,
+        sessionSlot: activeSlot,
+        label: activeSessionObj?.label || `Buổi ${activeSlot}`,
+        teacherNote,
+        summarySnapshot: sessionSummary,
+        recordedBy: teacherProfile?.id || 'teacher',
+        actorRole,
+        isAssignedTeacher,
+      });
+      setSessions(res.sessions);
+      setSessionAuditLogs(res.auditLogs);
+      showToast(`🔒 Đã chốt buổi ${activeSessionObj?.label || activeSlot} và khóa chỉnh sửa.`);
+    } catch (err) {
+      showToast(`⚠️ ${err?.message || 'Không thể chốt buổi học.'}`);
+    } finally {
+      setIsBusy(false);
     }
   };
 
+  const handleConfirmReopenSession = async (reason) => {
+    setIsBusy(true);
+    try {
+      const res = await reopenMelonSessionAction({
+        mode: syncMode,
+        currentSessions: sessions,
+        currentAuditLogs: sessionAuditLogs,
+        classId,
+        academicYear,
+        sessionCode: activeSessionCode,
+        reason,
+        recordedBy: teacherProfile?.id || 'teacher',
+        actorRole,
+        isAssignedTeacher,
+      });
+      setSessions(res.sessions);
+      setSessionAuditLogs(res.auditLogs);
+      showToast(`🔓 Đã mở lại buổi ${activeSessionObj?.label || activeSlot} (đã ghi nhật ký lý do).`);
+    } catch (err) {
+      showToast(`⚠️ ${err?.message || 'Không thể mở lại buổi học.'}`);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleAddTeacherNote = async (studentId, note) => {
+    const res = await saveMelonTeacherNote({
+      mode: syncMode,
+      currentNotesMap: teacherNotesMap,
+      classId,
+      studentId,
+      academicYear,
+      note,
+      recordedBy: teacherProfile?.id || 'teacher',
+    });
+    setTeacherNotesMap(res.teacherNotesMap);
+    showToast('✅ Đã lưu nhận xét giáo viên vào hồ sơ học sinh.');
+  };
+
+  const handleToggleFullscreen = () => {
+    const el = rootRef.current || document.documentElement;
+    if (!document.fullscreenElement) el.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  };
+
+  const handleOpenTvMode = () => {
+    setTvMode(true);
+    rootRef.current?.requestFullscreen?.().catch(() => {});
+  };
+
+  const handleExitTvMode = () => {
+    setTvMode(false);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  };
+
   const handleTileClick = (student) => {
-    if (batchMode && !isReadOnly) {
+    if (batchMode && !isReadOnly && !isSessionClosed) {
       const s = studentStateMap.get(student.id);
       if (s?.isAbsent) {
         showToast(`⚠️ ${student.fullName} đang Vắng buổi này, không thể chọn tưới.`);
@@ -658,153 +857,234 @@ export default function MelonGardenView({
     <div
       ref={rootRef}
       className={`melon-garden-root ${
-        isModal || isFullscreen ? 'melon-garden-fullscreen min-h-screen' : 'melon-garden-embedded rounded-2xl overflow-hidden border border-[#d6dfcb] shadow-sm'
+        isModal || isFullscreen
+          ? 'melon-garden-fullscreen min-h-screen'
+          : 'melon-garden-embedded rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-[#d6dfcb] shadow-sm'
       }`}
     >
-      <MelonGardenHeader
-        classes={classes}
-        currentClass={currentClass}
-        studentCount={normalizedStudents.length}
-        academicYear={academicYear}
-        sessions={dateSessions}
-        activeSessionCode={activeSessionCode}
-        syncMode={syncMode}
-        syncReason={syncReason}
-        soundEnabled={soundEnabled}
-        isFullscreen={isFullscreen}
-        canUndo={!isReadOnly && Boolean(latestUndoableEvent)}
-        isModal={isModal}
-        onSelectClass={(cid) => {
-          const found = classes.find((c) => String(c.id) === String(cid));
-          if (found) onSelectClass?.(found);
-        }}
-        onSelectSession={(code) => {
-          const found = dateSessions.find((s) => s.session_code === code);
-          if (found) setActiveSlot(found.session_slot);
-        }}
-        onAddSession={handleAddSessionForDay}
-        onOpenReport={() => setShowReport(true)}
-        onUndoLast={() => handleRequestUndoEvent(latestUndoableEvent)}
-        onToggleSound={() => setSoundEnabled((v) => !v)}
-        onToggleFullscreen={handleToggleFullscreen}
-        onRefreshSync={refreshData}
-        onClose={onClose}
-      />
+      {/* A. CHẾ ĐỘ ĐIỀU KHIỂN GIÁO VIÊN (TỐI ƯU 1 TAY TRÊN ĐIỆN THOẠI) */}
+      {displayMode === 'controller' && !isReadOnly ? (
+        <MelonTeacherControlView
+          classes={classes}
+          currentClass={currentClass}
+          sessions={dateSessions}
+          activeSessionCode={activeSessionCode}
+          selectedDate={selectedDate}
+          isSessionClosed={isSessionClosed}
+          isSunday={isSundaySelected}
+          isPastDate={isPastSelected}
+          students={normalizedStudents}
+          studentStateMap={studentStateMap}
+          canUndo={Boolean(latestUndoableEvent)}
+          muteLocalForTv={audioSettings.muteLocalInController}
+          isBusy={isBusy}
+          onSelectClass={onSelectClass}
+          onSelectSession={(code) => {
+            const found = dateSessions.find((s) => s.session_code === code);
+            if (found) setActiveSlot(found.session_slot);
+          }}
+          onWaterStudent={executeWaterStudent}
+          onHarvestStudent={executeHarvestStudent}
+          onToggleAttendance={handleSetAttendance}
+          onUndoLast={() => handleRequestUndoEvent(latestUndoableEvent)}
+          onOpenCloseSession={() => setShowCloseSession(true)}
+          onToggleMuteLocalForTv={() =>
+            setAudioSettings((p) => ({ ...p, muteLocalInController: !p.muteLocalInController }))
+          }
+          onSwitchToOverview={() => setDisplayMode('overview')}
+          onOpenStudentProfile={(st) => setProfileStudentId(st.id)}
+        />
+      ) : (
+        <>
+          <MelonGardenHeader
+            classes={classes}
+            currentClass={currentClass}
+            studentCount={normalizedStudents.length}
+            academicYear={academicYear}
+            sessions={dateSessions}
+            activeSessionCode={activeSessionCode}
+            isSessionClosed={isSessionClosed}
+            syncMode={syncMode}
+            syncReason={syncReason}
+            audioSettings={audioSettings}
+            isFullscreen={isFullscreen}
+            canUndo={!isReadOnly && Boolean(latestUndoableEvent)}
+            isModal={isModal}
+            isReadOnly={isReadOnly}
+            onSelectClass={(cid) => {
+              const found = classes.find((c) => String(c.id) === String(cid));
+              if (found) onSelectClass?.(found);
+            }}
+            onSelectSession={(code) => {
+              const found = dateSessions.find((s) => s.session_code === code);
+              if (found) setActiveSlot(found.session_slot);
+            }}
+            onAddSession={handleAddSessionForDay}
+            onOpenCloseSession={() => setShowCloseSession(true)}
+            onOpenTeacherControl={() => setDisplayMode('controller')}
+            onOpenTvMode={handleOpenTvMode}
+            onOpenReport={() => setShowReport(true)}
+            onUndoLast={() => handleRequestUndoEvent(latestUndoableEvent)}
+            onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
+            onToggleFullscreen={handleToggleFullscreen}
+            onRefreshSync={refreshData}
+            onClose={onClose}
+          />
 
-      <MelonWeekNav
-        mondayStr={mondayStr}
-        selectedDate={selectedDate}
-        todayVN={todayVN}
-        activeSessionLabel={activeSessionObj?.label || ''}
-        onPrevWeek={() => setMondayStr((m) => shiftWeekMonday(m, -1))}
-        onNextWeek={() => setMondayStr((m) => shiftWeekMonday(m, 1))}
-        onSelectDate={(nextDate) => {
-          setSelectedDate(nextDate);
-          setMondayStr(getWeekMondayVN(nextDate));
-          setActiveSlot('S1');
-        }}
-        onJumpToday={() => {
-          setSelectedDate(todayVN);
-          setMondayStr(getWeekMondayVN(todayVN));
-          setActiveSlot('S1');
-        }}
-      />
+          <MelonWeekNav
+            mondayStr={mondayStr}
+            selectedDate={selectedDate}
+            todayVN={todayVN}
+            activeSessionLabel={activeSessionObj?.label || ''}
+            onPrevWeek={() => setMondayStr((m) => shiftWeekMonday(m, -1))}
+            onNextWeek={() => setMondayStr((m) => shiftWeekMonday(m, 1))}
+            onSelectDate={(nextDate) => {
+              setSelectedDate(nextDate);
+              setMondayStr(getWeekMondayVN(nextDate));
+              setActiveSlot('S1');
+            }}
+            onJumpToday={() => {
+              setSelectedDate(todayVN);
+              setMondayStr(getWeekMondayVN(todayVN));
+              setActiveSlot('S1');
+            }}
+          />
 
-      {/* Thanh báo lỗi mạng & nút thử lại giữ nguyên mã chống trùng */}
-      {failedRetryAction && (
-        <div className="mx-3 mt-1.5 px-3 py-2 rounded-xl bg-rose-100 border border-rose-300 text-rose-950 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-rose-700 shrink-0" />
-            <span>
-              Chưa lưu được ({failedRetryAction.label}): {failedRetryAction.error}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={failedRetryAction.retry}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-black"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Thử lại cùng mã giao dịch</span>
-          </button>
-        </div>
+          {isSessionClosed && (
+            <div className="mx-3 mt-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+                <span>Buổi học này đã chốt sổ (khóa chỉnh sửa ở cả giao diện và máy chủ).</span>
+              </div>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setShowCloseSession(true)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-black"
+                >
+                  Xem tổng kết / Mở lại buổi
+                </button>
+              )}
+            </div>
+          )}
+
+          {failedRetryAction && (
+            <div className="mx-3 mt-1.5 px-3 py-2 rounded-xl bg-rose-100 border border-rose-300 text-rose-950 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <WifiOff className="w-4 h-4 text-rose-700 shrink-0" />
+                <span>Chưa lưu được ({failedRetryAction.label}): {failedRetryAction.error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={failedRetryAction.retry}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-black"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Thử lại cùng mã giao dịch</span>
+              </button>
+            </div>
+          )}
+
+          <MelonToolbar
+            stats={stats}
+            searchQuery={searchQuery}
+            filterMode={filterMode}
+            batchMode={batchMode}
+            selectedIds={selectedIds}
+            isSunday={isSundaySelected || isSessionClosed}
+            isReadOnly={isReadOnly}
+            isPastDate={isPastSelected}
+            batchReason={batchReason}
+            onSearchChange={setSearchQuery}
+            onFilterChange={setFilterMode}
+            onToggleBatchMode={() => {
+              setBatchMode((v) => !v);
+              setSelectedIds([]);
+            }}
+            onSelectTeam={(team) => {
+              const teamIds = normalizedStudents
+                .filter((st) => st.teamGroup === team && !studentStateMap.get(st.id)?.isAbsent)
+                .map((st) => st.id);
+              setSelectedIds((prev) => Array.from(new Set([...prev, ...teamIds])));
+            }}
+            onSelectAllPresent={() => {
+              const presentIds = normalizedStudents
+                .filter((st) => !studentStateMap.get(st.id)?.isAbsent)
+                .map((st) => st.id);
+              setSelectedIds(presentIds);
+            }}
+            onClearSelection={() => setSelectedIds([])}
+            onBatchReasonChange={setBatchReason}
+            onBatchWater={handleBatchWater}
+            onHarvestAllRipe={handleHarvestAllRipe}
+          />
+
+          <main className="flex-1 px-2 sm:px-3 pb-2">
+            {loading ? (
+              <div className="py-12 text-center text-sm font-bold text-[#184837]">
+                🌱 Đang tải dữ liệu Vườn dưa tri thức...
+              </div>
+            ) : normalizedStudents.length === 0 ? (
+              <div className="my-8 p-6 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center space-y-1.5 max-w-lg mx-auto">
+                <div className="text-3xl">🍉</div>
+                <h2 className="text-base font-black text-[#104735]">Lớp {className} chưa có học sinh</h2>
+                <p className="text-xs font-semibold text-[#184837]/80">
+                  Vườn dưa tri thức dùng trực tiếp danh sách học sinh thật của LMS (không chèn tên mẫu).
+                </p>
+              </div>
+            ) : visibleStudents.length === 0 ? (
+              <div className="my-8 p-5 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center text-xs font-bold text-[#184837]">
+                Không có học sinh nào khớp bộ lọc hiện tại.
+              </div>
+            ) : (
+              <div className="melon-garden-grid" data-testid="melon-garden-grid">
+                {visibleStudents.map((st) => (
+                  <MelonTile
+                    key={st.id}
+                    student={st}
+                    state={studentStateMap.get(st.id)}
+                    isBatchMode={batchMode}
+                    isSelected={selectedIds.includes(st.id)}
+                    isWateringFx={Boolean(wateringFxIds[st.id])}
+                    isHighlighted={Boolean(highlightedIds[st.id])}
+                    isFlowerFx={Boolean(flowerFxIds[st.id])}
+                    floatingDelta={floatingDeltas[st.id] || null}
+                    onClick={handleTileClick}
+                  />
+                ))}
+              </div>
+            )}
+
+            <footer className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold text-[#184837]/70 px-0.5">
+              <span>{MELON_ART_CREDIT}</span>
+              <span>10 giai đoạn · 20 giọt = 1 quả chín · Thu hoạch thủ công = +10 điểm thi đua</span>
+            </footer>
+          </main>
+        </>
       )}
 
-      <MelonToolbar
+      {/* B. CHẾ ĐỘ TRÌNH CHIẾU TIVI (TOÀN MÀN HÌNH 8×5 CHỈ XEM + CẬP NHẬT REALTIME) */}
+      <MelonTvPresentationOverlay
+        isOpen={tvMode}
+        className={className}
+        academicYear={academicYear}
+        selectedDate={selectedDate}
+        activeSessionLabel={activeSessionObj?.label || ''}
+        isSessionClosed={isSessionClosed}
+        students={normalizedStudents}
+        studentStateMap={studentStateMap}
         stats={stats}
-        searchQuery={searchQuery}
-        filterMode={filterMode}
-        batchMode={batchMode}
-        selectedIds={selectedIds}
-        isSunday={isSundaySelected}
-        isReadOnly={isReadOnly}
-        isPastDate={isPastSelected}
-        batchReason={batchReason}
-        onSearchChange={setSearchQuery}
-        onFilterChange={setFilterMode}
-        onToggleBatchMode={() => {
-          setBatchMode((v) => !v);
-          setSelectedIds([]);
-        }}
-        onSelectTeam={(team) => {
-          const teamIds = normalizedStudents
-            .filter((st) => st.teamGroup === team && !studentStateMap.get(st.id)?.isAbsent)
-            .map((st) => st.id);
-          setSelectedIds((prev) => Array.from(new Set([...prev, ...teamIds])));
-        }}
-        onSelectAllPresent={() => {
-          const presentIds = normalizedStudents
-            .filter((st) => !studentStateMap.get(st.id)?.isAbsent)
-            .map((st) => st.id);
-          setSelectedIds(presentIds);
-        }}
-        onClearSelection={() => setSelectedIds([])}
-        onBatchReasonChange={setBatchReason}
-        onBatchWater={handleBatchWater}
-        onHarvestAllRipe={handleHarvestAllRipe}
+        highlightedIds={highlightedIds}
+        wateringFxIds={wateringFxIds}
+        floatingDeltas={floatingDeltas}
+        flowerFxIds={flowerFxIds}
+        liveBanner={liveBanner}
+        audioSettings={audioSettings}
+        onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
+        onExitTvMode={handleExitTvMode}
       />
 
-      {/* Lưới toàn cảnh Vườn dưa (8 cột x 5 hàng ở 1366x768 & 1920x1080) */}
-      <main className="flex-1 px-3 pb-2">
-        {loading ? (
-          <div className="py-12 text-center text-sm font-bold text-[#184837]">
-            🌱 Đang tải dữ liệu Vườn dưa tri thức...
-          </div>
-        ) : normalizedStudents.length === 0 ? (
-          <div className="my-8 p-6 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center space-y-1.5 max-w-lg mx-auto">
-            <div className="text-3xl">🍉</div>
-            <h2 className="text-base font-black text-[#104735]">Lớp {className} chưa có học sinh</h2>
-            <p className="text-xs font-semibold text-[#184837]/80">
-              Vườn dưa tri thức dùng trực tiếp danh sách học sinh thật của LMS (không chèn tên mẫu). Thầy/Cô hãy chọn lớp đã có sĩ số hoặc thêm học sinh ở mục Quản lý lớp học.
-            </p>
-          </div>
-        ) : visibleStudents.length === 0 ? (
-          <div className="my-8 p-5 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center text-xs font-bold text-[#184837]">
-            Không có học sinh nào khớp bộ lọc hiện tại.
-          </div>
-        ) : (
-          <div className="melon-garden-grid" data-testid="melon-garden-grid">
-            {visibleStudents.map((st) => (
-              <MelonTile
-                key={st.id}
-                student={st}
-                state={studentStateMap.get(st.id)}
-                isBatchMode={batchMode}
-                isSelected={selectedIds.includes(st.id)}
-                isWateringFx={Boolean(wateringFxIds[st.id])}
-                onClick={handleTileClick}
-              />
-            ))}
-          </div>
-        )}
-
-        <footer className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold text-[#184837]/70 px-0.5">
-          <span>{MELON_ART_CREDIT}</span>
-          <span>20 giọt = 1 quả chín · Hái thủ công = +10 điểm thi đua · Đổi tuần hay tải lại luôn giữ nguyên cây</span>
-        </footer>
-      </main>
-
-      {/* Hộp thoại chi tiết từng học sinh */}
+      {/* Hộp thoại tưới / thu hoạch nhanh */}
       <MelonStudentDrawer
         student={activeStudent}
         state={activeStudent ? studentStateMap.get(activeStudent.id) : null}
@@ -813,6 +1093,7 @@ export default function MelonGardenView({
         activeSessionLabel={activeSessionObj?.label || ''}
         isSunday={isSundaySelected}
         isPastDate={isPastSelected}
+        isSessionClosed={isSessionClosed}
         isReadOnly={isReadOnly}
         isBusy={isBusy}
         justWatered={activeStudent ? Boolean(wateringFxIds[activeStudent.id]) : false}
@@ -821,22 +1102,57 @@ export default function MelonGardenView({
           setActiveStudentId(null);
           setHarvestPraise(null);
         }}
+        onOpenFullProfile={(st) => {
+          setActiveStudentId(null);
+          setProfileStudentId(st.id);
+        }}
         onWater={executeWaterStudent}
         onHarvest={executeHarvestStudent}
         onSetAttendance={handleSetAttendance}
         onRequestUndoEvent={handleRequestUndoEvent}
         onExportPersonalCsv={(sid) =>
-          exportPersonalLogExcel({
-            className,
-            academicYear,
-            students: normalizedStudents,
-            events,
-            studentId: sid,
-          })
+          exportPersonalLogExcel({ className, academicYear, students: normalizedStudents, events, studentId: sid })
         }
       />
 
-      {/* Sổ tuần & Xuất 3 báo cáo Excel */}
+      {/* Hồ sơ thi đua cá nhân (6 tab + Biểu đồ thật + Xuất PDF A4) */}
+      <MelonStudentProfileModal
+        isOpen={Boolean(profileStudent)}
+        student={profileStudent}
+        className={className}
+        academicYear={academicYear}
+        events={events}
+        sessions={sessions}
+        attendanceMapByDate={attendanceMapByDate}
+        teacherNotes={profileStudent ? teacherNotesMap[profileStudent.id] || [] : []}
+        canShowAvatar={true}
+        isReadOnly={isReadOnly}
+        onClose={() => setProfileStudentId(null)}
+        onAddTeacherNote={handleAddTeacherNote}
+        onExportPersonalCsv={(sid) =>
+          exportPersonalLogExcel({ className, academicYear, students: normalizedStudents, events, studentId: sid })
+        }
+      />
+
+      {/* Chốt buổi học / Mở lại buổi có lý do */}
+      <MelonSessionCloseModal
+        isOpen={showCloseSession}
+        className={className}
+        selectedDate={selectedDate}
+        sessionObj={activeSessionObj}
+        summary={sessionSummary}
+        auditLogs={sessionAuditLogs}
+        isBusy={isBusy}
+        onClose={() => setShowCloseSession(false)}
+        onConfirmCloseSession={handleConfirmCloseSession}
+        onConfirmReopenSession={handleConfirmReopenSession}
+        onNextSession={() => {
+          setShowCloseSession(false);
+          handleAddSessionForDay();
+        }}
+      />
+
+      {/* Báo cáo ma trận nhiều buổi & Xuất Excel .xlsx (6 sheet) + CSV */}
       <MelonReportModal
         isOpen={showReport}
         className={className}
@@ -844,9 +1160,28 @@ export default function MelonGardenView({
         mondayStr={mondayStr}
         activeSessionCode={activeSessionCode}
         students={normalizedStudents}
+        sessions={sessions}
         events={events}
         attendanceMapByDate={attendanceMapByDate}
+        teacherNotesMap={teacherNotesMap}
         onClose={() => setShowReport(false)}
+        onExportXlsx={async ({ students: fStudents, sessions: fSessions, events: fEvents, dateRangeLabel }) => {
+          try {
+            await exportMelonXlsxFile({
+              className,
+              academicYear,
+              dateRangeLabel,
+              students: fStudents,
+              sessions: fSessions,
+              events: fEvents,
+              attendanceMapByDate,
+              teacherNotesMap,
+            });
+            showToast('📊 Đã xuất file Excel chuẩn (.xlsx · 6 sheet) thành công!');
+          } catch (err) {
+            showToast(`⚠️ Không thể xuất Excel .xlsx: ${err?.message || 'Lỗi tạo file'}`);
+          }
+        }}
         onExportWeeklyExcel={() =>
           exportSessionWeeklyExcel({
             className,
@@ -859,20 +1194,10 @@ export default function MelonGardenView({
           })
         }
         onExportPersonalLogExcel={() =>
-          exportPersonalLogExcel({
-            className,
-            academicYear,
-            students: normalizedStudents,
-            events,
-          })
+          exportPersonalLogExcel({ className, academicYear, students: normalizedStudents, events })
         }
         onExportHarvestExcel={() =>
-          exportHarvestLedgerExcel({
-            className,
-            academicYear,
-            students: normalizedStudents,
-            events,
-          })
+          exportHarvestLedgerExcel({ className, academicYear, students: normalizedStudents, events })
         }
       />
 
@@ -885,10 +1210,10 @@ export default function MelonGardenView({
       />
 
       {/* Toast thông báo trạng thái */}
-      {toastMsg && (
+      {toastMsg && !tvMode && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-2xl bg-[#103e30] text-white text-xs sm:text-sm font-extrabold shadow-xl border border-emerald-400/40 pointer-events-none"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[95] px-4 py-2.5 rounded-2xl bg-[#103e30] text-white text-xs sm:text-sm font-extrabold shadow-xl border border-emerald-400/40 pointer-events-none"
         >
           {toastMsg}
         </div>

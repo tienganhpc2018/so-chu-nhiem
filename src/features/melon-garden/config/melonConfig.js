@@ -1,5 +1,5 @@
-// Cấu hình cốt lõi cho Vườn Dưa Tri Thức MR HAI
-// Tài nguyên tranh gốc tách nguyên chất lượng từ Mai An Tiêm – Triway
+// Cấu hình cốt lõi Vườn Dưa Tri Thức MR HAI (V2.0)
+// Giữ nguyên 6 tranh gốc chất lượng cao (Mai An Tiêm – Triway) + bảng 10 giai đoạn sinh trưởng
 
 export const DROPS_PER_MELON = 20;
 export const POINTS_PER_MELON = 10;
@@ -8,17 +8,45 @@ export const MELON_ART_CREDIT = 'Hình minh họa từ Mai An Tiêm trồng dưa
 
 export const MELON_ART_ASSETS = {
   stages: [
-    '/games/melon-garden/art-0.webp', // 0 giọt: hạt gieo trên luống đất
-    '/games/melon-garden/art-1.webp', // 1-4 giọt: nảy mầm non
-    '/games/melon-garden/art-2.webp', // 5-9 giọt: cây vươn lá
-    '/games/melon-garden/art-3.webp', // 10-14 giọt: dây leo & ra hoa
-    '/games/melon-garden/art-4.webp', // 15-19 giọt: kết trái non
-    '/games/melon-garden/art-5.webp', // Đủ 20 giọt / có quả chờ: dưa chín
+    '/games/melon-garden/art-0.webp', // 0 giọt: Hạt giống
+    '/games/melon-garden/art-1.webp', // 1-4 giọt: Nứt hạt / Nảy mầm
+    '/games/melon-garden/art-2.webp', // 5-9 giọt: Cây con / Phát triển dây
+    '/games/melon-garden/art-3.webp', // 10-14 giọt: Tán lá phát triển / Ra hoa vàng
+    '/games/melon-garden/art-4.webp', // 15-19 giọt: Kết quả non / Quả lớn
+    '/games/melon-garden/art-5.webp', // 20 giọt / quả chờ: Quả chín
   ],
   hero: '/games/melon-garden/art-6.webp',    // Mai An Tiêm mở màn
-  harvest: '/games/melon-garden/art-7.webp', // Mai An Tiêm ôm dưa thu hoạch
+  harvest: '/games/melon-garden/art-7.webp', // Mai An Tiêm ôm quả dưa thu hoạch
 };
 
+/**
+ * Bảng 10 giai đoạn sinh trưởng chuẩn V2.0
+ * - Không giả lập phát triển bằng cách phóng to/thu nhỏ cùng 1 hình.
+ * - Dùng trực tiếp 6 tranh gốc lossless; sẵn sàng nạp 4 tranh trung gian (art-mid-1..4.webp) khi bổ sung.
+ */
+export const TEN_GROWTH_STAGES = [
+  { stageNumber: 1, minDrops: 0, maxDrops: 0, name: 'Hạt giống', artIndex: 0, isFlowering: false },
+  { stageNumber: 2, minDrops: 1, maxDrops: 2, name: 'Nứt hạt', artIndex: 1, isFlowering: false },
+  { stageNumber: 3, minDrops: 3, maxDrops: 4, name: 'Nảy mầm', artIndex: 1, isFlowering: false },
+  { stageNumber: 4, minDrops: 5, maxDrops: 6, name: 'Cây con', artIndex: 2, isFlowering: false },
+  { stageNumber: 5, minDrops: 7, maxDrops: 9, name: 'Phát triển dây', artIndex: 2, isFlowering: false },
+  { stageNumber: 6, minDrops: 10, maxDrops: 11, name: 'Tán lá phát triển', artIndex: 3, isFlowering: false },
+  { stageNumber: 7, minDrops: 12, maxDrops: 14, name: 'Ra hoa vàng', artIndex: 3, isFlowering: true },
+  { stageNumber: 8, minDrops: 15, maxDrops: 16, name: 'Kết quả non', artIndex: 4, isFlowering: false },
+  { stageNumber: 9, minDrops: 17, maxDrops: 19, name: 'Quả lớn', artIndex: 4, isFlowering: false },
+  { stageNumber: 10, minDrops: 20, maxDrops: 20, name: 'Quả chín', artIndex: 5, isFlowering: false },
+];
+
+export const MELON_PRAISE_PHRASES = [
+  'Tuyệt vời!',
+  'Giỏi lắm!',
+  'Em tiến bộ rồi!',
+  'Hoan hô!',
+  'Chúc mừng em!',
+  'Dưa của em đã chín rồi!',
+];
+
+// 4 hoạt động ghi nhanh chính trên giao diện
 export const MELON_ACTIVITIES = [
   {
     code: 'speak',
@@ -50,6 +78,33 @@ export const MELON_ACTIVITIES = [
   },
 ];
 
+// Hoạt động mở rộng phục vụ thống kê Hồ sơ thi đua cá nhân & Game Center
+export const EXTRA_MELON_ACTIVITIES = [
+  {
+    code: 'speaking',
+    drops: 2,
+    shortLabel: '+2 Thực hành Speaking',
+    label: '+2 Thực hành Speaking Tiếng Anh',
+    badgeClass: 'bg-teal-700 hover:bg-teal-800 text-white',
+  },
+  {
+    code: 'homework',
+    drops: 2,
+    shortLabel: '+2 Hoàn thành bài tập',
+    label: '+2 Hoàn thành bài tập tốt',
+    badgeClass: 'bg-indigo-700 hover:bg-indigo-800 text-white',
+  },
+  {
+    code: 'hard_question',
+    drops: 3,
+    shortLabel: '+3 Câu hỏi khó',
+    label: '+3 Trả lời đúng câu hỏi khó',
+    badgeClass: 'bg-amber-700 hover:bg-amber-800 text-white',
+  },
+];
+
+export const ALL_MELON_ACTIVITIES = [...MELON_ACTIVITIES, ...EXTRA_MELON_ACTIVITIES];
+
 export const DEFAULT_SESSION_SLOTS = [
   { slot: 'S1', label: 'Sáng · Tiết 1' },
   { slot: 'S2', label: 'Sáng · Tiết 2' },
@@ -58,32 +113,43 @@ export const DEFAULT_SESSION_SLOTS = [
   { slot: 'C2', label: 'Chiều · Tiết 2' },
 ];
 
-export const STAGE_DESCRIPTIONS = [
-  'Gieo hạt tri thức (0 giọt)',
-  'Nảy mầm xanh (1–4 giọt)',
-  'Vươn lá tươi (5–9 giọt)',
-  'Ra dây trổ hoa (10–14 giọt)',
-  'Kết trái non (15–19 giọt)',
-  'Dưa chín sẵn sàng thu hoạch (20/20)',
-];
+/**
+ * Xác định thông tin giai đoạn sinh trưởng (1..10) từ giọt dư r và số quả chờ pending
+ */
+export function getGrowthStageInfo(remainder, pending) {
+  if (pending > 0) {
+    return TEN_GROWTH_STAGES[9]; // Giai đoạn 10: Quả chín
+  }
+  const r = Math.max(0, Math.min(19, Number(remainder) || 0));
+  return (
+    TEN_GROWTH_STAGES.find((s) => r >= s.minDrops && r <= s.maxDrops) ||
+    TEN_GROWTH_STAGES[0]
+  );
+}
 
 /**
- * Xác định chỉ số tranh gốc (0..5) theo quy tắc:
- * - Nếu có quả chín chờ hái (pending > 0) -> luôn hiển thị tranh dưa chín (index 5)
- * - Ngược lại theo số giọt dư r (0, 1-4, 5-9, 10-14, 15-19)
+ * Chỉ số tranh gốc 0..5 tương ứng giai đoạn
  */
 export function getMelonArtIndex(remainder, pending) {
-  if (pending > 0) return 5;
-  if (remainder >= 15) return 4;
-  if (remainder >= 10) return 3;
-  if (remainder >= 5) return 2;
-  if (remainder >= 1) return 1;
-  return 0;
+  return getGrowthStageInfo(remainder, pending).artIndex;
 }
 
 export function getStageLabel(remainder, pending) {
-  const idx = getMelonArtIndex(remainder, pending);
-  return STAGE_DESCRIPTIONS[idx] || STAGE_DESCRIPTIONS[0];
+  const stage = getGrowthStageInfo(remainder, pending);
+  if (pending > 0) {
+    return `Giai đoạn 10/10 · ${stage.name} (20/20)`;
+  }
+  return `Giai đoạn ${stage.stageNumber}/10 · ${stage.name} (${stage.minDrops === stage.maxDrops ? stage.minDrops : `${stage.minDrops}–${stage.maxDrops}`} giọt)`;
+}
+
+export function pickPraisePhrase({ isRipe = false, isHarvest = false } = {}) {
+  if (isRipe) return 'Dưa của em đã chín rồi!';
+  if (isHarvest) {
+    const harvestPool = ['Chúc mừng em!', 'Hoan hô!', 'Tuyệt vời!'];
+    return harvestPool[Math.floor(Math.random() * harvestPool.length)];
+  }
+  const pool = ['Tuyệt vời!', 'Giỏi lắm!', 'Em tiến bộ rồi!', 'Hoan hô!'];
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /**
@@ -97,64 +163,4 @@ export function getAcademicYearFromDate(dateStr) {
     return `${year}-${year + 1}`;
   }
   return `${year - 1}-${year}`;
-}
-
-/**
- * Âm thanh nhẹ bằng Web Audio API (tùy chọn, không phụ thuộc file MP3 ngoài)
- */
-let sharedAudioCtx = null;
-
-function getAudioContext() {
-  if (typeof window === 'undefined') return null;
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return null;
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new Ctx();
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
-  return sharedAudioCtx;
-}
-
-export function playMelonSound(type, enabled = true) {
-  if (!enabled) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const playTone = (freq, startOffset, duration, gainVal = 0.08, wave = 'sine') => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(freq, now + startOffset);
-      gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + startOffset);
-      osc.stop(now + startOffset + duration + 0.02);
-    };
-
-    if (type === 'water') {
-      playTone(580, 0, 0.09, 0.06, 'sine');
-      playTone(840, 0.05, 0.12, 0.05, 'triangle');
-    } else if (type === 'stageUp') {
-      playTone(523.25, 0, 0.12, 0.07, 'triangle');
-      playTone(659.25, 0.09, 0.14, 0.07, 'triangle');
-      playTone(783.99, 0.18, 0.2, 0.08, 'triangle');
-    } else if (type === 'harvest') {
-      playTone(523.25, 0, 0.12, 0.08, 'triangle');
-      playTone(659.25, 0.08, 0.12, 0.08, 'triangle');
-      playTone(783.99, 0.16, 0.14, 0.09, 'triangle');
-      playTone(1046.5, 0.26, 0.3, 0.1, 'sine');
-    } else if (type === 'undo') {
-      playTone(440, 0, 0.1, 0.05, 'sine');
-      playTone(349.23, 0.08, 0.14, 0.05, 'sine');
-    }
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn autoplay trước khi người dùng tương tác
-  }
 }

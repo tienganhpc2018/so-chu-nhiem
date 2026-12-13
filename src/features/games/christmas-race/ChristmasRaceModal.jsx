@@ -35,6 +35,7 @@ import ChristmasHistoryModal from './components/ChristmasHistoryModal';
 import ChristmasGuideModal from './components/ChristmasGuideModal';
 import ChristmasStageTopBar from './components/ChristmasStageTopBar';
 import ChristmasStageOverlays from './components/ChristmasStageOverlays';
+import { awardVerifiedGameMelonDrops } from '../../melon-garden/systems/melonGameBridge';
 
 /**
  * GAME MODULE 02 – CUỘC ĐUA ÔNG GIÀ NOEL (CHRISTMAS RACE V1.0)
@@ -490,20 +491,40 @@ export default function ChristmasRaceModal({
     [currentOutcome, prefs.mode, onAwardStudent, onAwardTeam, persistRoundHistory]
   );
 
-  // Chấm điểm câu hỏi Mode 02 (không cộng trùng)
+  // Chấm điểm câu hỏi Mode 02 (không cộng trùng) + thưởng giọt nước đã xác minh sang Vườn Dưa
   const handleGradeAnswer = useCallback(
     async (status, pts) => {
       if (answerStatus || !currentOutcome?.roundId) return;
       setAnswerStatus(status);
       if (status === 'correct' && pts > 0) {
         await handleAwardWinners(pts, 'christmas_race_quiz');
+        // Chỉ thưởng giọt nước cho kết quả TRẢ LỜI ĐÚNG đã giáo viên xác minh (KHÔNG thưởng lúc gọi tên)
+        const winners = currentOutcome.winners || [];
+        const outcomeType = pts >= 15 ? 'hard_question' : 'correct';
+        const rewardTargets =
+          prefs.mode === 'team_race' && winners[0]?.members?.length > 0
+            ? winners[0].members
+            : winners;
+        for (const st of rewardTargets) {
+          awardVerifiedGameMelonDrops({
+            classId: currentClass?.id,
+            studentId: st.id,
+            gameType: 'christmas_race',
+            sessionId: classKey,
+            roundId: currentOutcome.roundId,
+            questionOrAttemptId: activeQuestion?.id || 'mode02',
+            outcomeType,
+            teacherConfirmed: true,
+            teacherProfile,
+          }).catch(() => {});
+        }
       }
       persistRoundHistory(currentOutcome, {
         answerResult: status,
         pointsAwarded: status === 'correct' ? pts : 0,
       });
     },
-    [answerStatus, currentOutcome, handleAwardWinners, persistRoundHistory]
+    [answerStatus, currentOutcome, handleAwardWinners, persistRoundHistory, prefs.mode, currentClass?.id, classKey, activeQuestion?.id, teacherProfile]
   );
 
   // Nhận quà Mode 03 (không cộng trùng)

@@ -47,6 +47,7 @@ const MainLayout = () => {
   const [classes, setClasses] = useState([]);
   const [currentClass, setCurrentClass] = useState(null);
   const [students, setStudents] = useState([]);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Modals state
   const [modalState, setModalState] = useState({
@@ -265,16 +266,18 @@ const MainLayout = () => {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-row">
       
-      {/* Sidebar Navigation (Left Vertical Menu) */}
+      {/* Sidebar Navigation (Left Vertical Menu + Mobile Drawer < 768px) */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={handleTabChange}
         studentCount={students.length}
         teacherProfile={profile}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         
         {/* Top Header Bar */}
         <Header
@@ -286,6 +289,7 @@ const MainLayout = () => {
           teacherProfile={profile}
           onOpenSettings={() => setActiveTab('settings')}
           onOpenAddClass={() => setActiveTab('classes')}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
         {/* 4-Tab Management Navigation Bar */}
@@ -430,7 +434,7 @@ const MainLayout = () => {
         )}
 
         {/* Page Content View */}
-        <main className={`flex-1 overflow-y-auto ${activeTab === 'melongarden' ? 'p-2' : 'p-6'}`}>
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden ${activeTab === 'melongarden' ? 'p-0 sm:p-2' : 'p-3 sm:p-6'}`}>
           {activeTab === 'home' && (
             <HomeView
               currentClass={currentClass}
