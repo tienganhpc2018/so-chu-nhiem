@@ -30,6 +30,9 @@ const ChristmasRaceModal = React.lazy(() =>
 const GameCenterModal = React.lazy(() =>
   import('../games/game-center/GameCenterModal')
 );
+const MelonGardenModal = React.lazy(() =>
+  import('../melon-garden/MelonGardenModal')
+);
 
 export const BehaviorPage = ({
   currentClass,
@@ -68,6 +71,7 @@ export const BehaviorPage = ({
     boatMan: false,
     armyMarch: false,
     christmasRace: false,
+    melonGarden: false,
     gameCenter: false,
     timer: false,
     seating: false
@@ -595,6 +599,7 @@ export const BehaviorPage = ({
         onOpenBoatMan={() => openModal('boatMan')}
         onOpenArmyMarch={() => openModal('armyMarch')}
         onOpenChristmasRace={() => openModal('christmasRace')}
+        onOpenMelonGarden={() => openModal('melonGarden')}
         onOpenGameCenter={() => openModal('gameCenter')}
         onOpenTimer={() => openModal('timer')}
         onOpenSeatingChart={() => openModal('seating')}
@@ -1150,6 +1155,35 @@ export const BehaviorPage = ({
                     console.error('Lỗi đồng bộ điểm đội Cuộc Đua Ông Già Noel:', err);
                   }
                 }
+              }
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {/* VƯỜN DƯA TRI THỨC MR HAI (Lazy-loaded, dùng chung 1 module với Thi đua -> Vườn dưa & Game Center) */}
+      {modalState.melonGarden && (
+        <React.Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#f6f4df] text-[#104735] font-black text-lg">
+              🍉 Đang mở Vườn dưa tri thức MR HAI...
+            </div>
+          }
+        >
+          <MelonGardenModal
+            isOpen={modalState.melonGarden}
+            onClose={() => closeModal('melonGarden')}
+            classes={classes.length > 0 ? classes : (currentClass ? [currentClass] : [])}
+            currentClass={currentClass}
+            students={students}
+            teacherProfile={teacherProfile}
+            onSelectClass={(cls) => onSelectClass?.(cls)}
+            onPointsChanged={(studentId, deltaPoints, reason) => {
+              if (!studentId || !deltaPoints) return;
+              if (deltaPoints > 0) {
+                handleApplyPointChange(studentId, deltaPoints, 'plus', reason);
+              } else {
+                handleDirectAdjustPoint(studentId, 'plus', deltaPoints);
               }
             }}
           />

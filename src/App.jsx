@@ -25,6 +25,10 @@ import { AssessmentPage } from './features/assessment/AssessmentPage';
 import { FilmReelView } from './features/film-reel/FilmReelView';
 import { BlindfoldDuckModal } from './features/blindfold-duck/BlindfoldDuckModal';
 
+const MelonGardenView = React.lazy(() =>
+  import('./features/melon-garden/components/MelonGardenView')
+);
+
 const MainLayout = () => {
   const { user, profile, loading } = useAuth();
   const [activeTab, setActiveTab] = useState(() => {
@@ -249,6 +253,7 @@ const MainLayout = () => {
     data: { title: 'Quản lý Dữ liệu', subtitle: 'Sao lưu, khôi phục và xuất file Excel' },
     settings: { title: 'Cài đặt hệ thống', subtitle: 'Thiết lập thông tin giáo viên và quy tắc lớp học' },
     duckgame: { title: 'Bịt Mắt Bắt Vịt - Trò Chơi Dân Gian', subtitle: 'Trò chơi học tiếng Anh tương tác & rèn luyện thính giác không gian' },
+    melongarden: { title: 'Vườn Dưa Tri Thức MR HAI', subtitle: 'Thi đua tích lũy giọt tri thức theo buổi học · 20 giọt chín 1 quả = +10 điểm thi đua' },
   };
 
   const currentTabInfo = tabTitleMap[activeTab] || tabTitleMap.home;
@@ -425,7 +430,7 @@ const MainLayout = () => {
         )}
 
         {/* Page Content View */}
-        <main className="flex-1 p-6 overflow-y-auto">
+        <main className={`flex-1 overflow-y-auto ${activeTab === 'melongarden' ? 'p-2' : 'p-6'}`}>
           {activeTab === 'home' && (
             <HomeView
               currentClass={currentClass}
@@ -568,7 +573,27 @@ const MainLayout = () => {
             </div>
           )}
 
-          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && (
+          {activeTab === 'melongarden' && (
+            <React.Suspense
+              fallback={
+                <div className="p-8 text-center font-bold text-emerald-900 bg-[#f6f4df] rounded-2xl border border-[#d6dfcb]">
+                  🍉 Đang mở Vườn dưa tri thức MR HAI...
+                </div>
+              }
+            >
+              <MelonGardenView
+                classes={classes}
+                currentClass={currentClass}
+                students={students}
+                teacherProfile={profile}
+                isModal={false}
+                onSelectClass={setCurrentClass}
+                onPointsChanged={() => currentClass?.id && fetchStudents(currentClass.id)}
+              />
+            </React.Suspense>
+          )}
+
+          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && activeTab !== 'melongarden' && (
             <TeacherDashboard
               classes={classes}
               currentClass={currentClass}

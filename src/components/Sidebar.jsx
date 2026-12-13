@@ -23,7 +23,8 @@ import {
   ChevronRight,
   PhoneCall,
   ClipboardCheck,
-  Gamepad2
+  Gamepad2,
+  Sprout
 } from 'lucide-react';
 
 export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProfile = null }) => {
@@ -36,6 +37,12 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
         { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
         { id: 'behavior', label: 'Sổ Nề Nếp 4.0', icon: Award, badge: 'MỚI 4.0', badgeColor: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white font-black' },
         { id: 'assessment', label: 'Sổ Đánh Giá Môn Học', icon: ClipboardCheck, badge: 'AI 4.0', badgeColor: 'bg-teal-100 text-teal-800 font-black' }
+      ]
+    },
+    {
+      title: 'THI ĐUA',
+      items: [
+        { id: 'melongarden', label: 'Vườn dưa', icon: Sprout, badge: 'MỚI 🍉', badgeColor: 'bg-emerald-100 text-emerald-800 font-black' }
       ]
     },
     {
