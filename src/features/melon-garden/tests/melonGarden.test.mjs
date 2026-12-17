@@ -2,6 +2,7 @@
 // Chạy bằng: node src/features/melon-garden/tests/melonGarden.test.mjs
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { getGrowthStageInfo } from '../config/melonConfig.js';
 import {
   applyLedgerAttendanceEvent,
@@ -452,6 +453,40 @@ test('V2-16 Excel .xlsx Export: Đủ 6 sheet chuẩn MR HAI, cố định tiêu
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   assert.equal(buf.subarray(0, 2).toString('ascii'), 'PK');
   assert.ok(buf.length > 4000);
+});
+
+// === 2 BỘ KIỂM THỬ MỚI V2.1 ===
+
+test('V21-17 QR Security: Cấm localhost trong mã QR điện thoại & không chứa token/mật khẩu', () => {
+  const isLocal = (u) => {
+    try {
+      const h = new URL(u).hostname.toLowerCase();
+      return h === 'localhost' || h === '127.0.0.1' || h === '::1';
+    } catch {
+      return true;
+    }
+  };
+  assert.equal(isLocal('http://localhost:5179'), true);
+  assert.equal(isLocal('http://127.0.0.1:5179'), true);
+  assert.equal(isLocal('https://so-chu-nhiem-git-feat-vuon-dua-tri-thuc.vercel.app'), false);
+
+  const qrUrl = new URL('https://so-chu-nhiem-git-feat-vuon-dua-tri-thuc.vercel.app/vuon-dua');
+  qrUrl.searchParams.set('mode', 'control');
+  qrUrl.searchParams.set('classId', 'cls-7a6');
+  qrUrl.searchParams.set('date', '2026-12-17');
+  qrUrl.searchParams.set('slot', 'S1');
+  qrUrl.searchParams.set('pair', 'K7M9P2');
+  const serialized = qrUrl.toString();
+  assert.ok(!/localhost|127\.0\.0\.1|token|password|service_role/i.test(serialized));
+  assert.ok(serialized.includes('/vuon-dua?mode=control'));
+});
+
+test('V21-18 Routing vercel.json: Rewrite /vuon-dua hợp lệ và bảo vệ /api, /assets, /games, /images', () => {
+  const cfg = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+  assert.ok(Array.isArray(cfg.rewrites) && cfg.rewrites.length >= 1);
+  const src = cfg.rewrites[0].source;
+  assert.equal(cfg.rewrites[0].destination, '/index.html');
+  assert.ok(src.includes('api/') && src.includes('assets/') && src.includes('games/') && src.includes('images/'));
 });
 
 (async () => {

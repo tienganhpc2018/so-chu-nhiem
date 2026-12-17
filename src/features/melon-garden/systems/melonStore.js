@@ -22,6 +22,18 @@ import { buildSessionCode } from '../utils/melonCalendar.js';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MELON_RT_CHANNEL_NAME = 'mrhai_melon_garden_rt_v2';
 
+/**
+ * Bảo vệ tuyệt đối: Trên nhánh Vercel Preview (*-git-feat-*.vercel.app) hoặc khi bật safe mode,
+ * TUYỆT ĐỐI KHÔNG ghi vào Supabase Production — tự động chạy ở chế độ Xem thử Preview cục bộ có nhãn rõ ràng.
+ */
+export function isPreviewSafeMode() {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  if (host.includes('-git-feat-') || host.includes('-git-preview-')) return true;
+  if (import.meta?.env?.VITE_MELON_PREVIEW_SAFE_MODE === 'true') return true;
+  return false;
+}
+
 export function isValidUuid(val) {
   return UUID_REGEX.test(String(val || ''));
 }
@@ -87,6 +99,18 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
   const localAudit = readLocalJson(getLocalAuditKey(classId, academicYear), []);
   const localNotes = readLocalJson(getLocalNotesKey(classId, academicYear), {});
   const attendanceMapByDate = {};
+
+  if (isPreviewSafeMode()) {
+    return {
+      mode: 'local_preview',
+      modeReason: 'Bản Xem thử Vercel Preview — Chạy chế độ Demo an toàn, KHÔNG kết nối ghi vào Supabase Production.',
+      events: localEvents,
+      sessions: localSessions.length > 0 ? localSessions : defaultSessions,
+      sessionAuditLogs: localAudit,
+      teacherNotesMap: localNotes,
+      attendanceMapByDate,
+    };
+  }
 
   if (!isValidUuid(classId)) {
     return {

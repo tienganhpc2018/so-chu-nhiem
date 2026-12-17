@@ -29,6 +29,7 @@ export const MelonTeacherControlView = ({
   isSessionClosed = false,
   isSunday = false,
   isPastDate = false,
+  connectionStatus = 'connected', // 'connected' | 'syncing' | 'offline' | 'saved'
   students = [],
   studentStateMap,
   canUndo = false,
@@ -60,14 +61,24 @@ export const MelonTeacherControlView = ({
 
   const writeDisabled = isSessionClosed || isSunday || isBusy;
 
+  const statusBadge = {
+    connected: { text: '🟢 Đã kết nối', cls: 'bg-emerald-400/25 text-emerald-100 border-emerald-300/40' },
+    syncing: { text: '🔄 Đang đồng bộ...', cls: 'bg-sky-400/25 text-sky-100 border-sky-300/40' },
+    offline: { text: '🔴 Mất kết nối', cls: 'bg-rose-500/35 text-rose-100 border-rose-300/50' },
+    saved: { text: '✅ Đã lưu thành công', cls: 'bg-amber-300 text-[#523c09] border-amber-200' },
+  }[connectionStatus] || { text: '🟢 Đã kết nối', cls: 'bg-emerald-400/25 text-emerald-100 border-emerald-300/40' };
+
   return (
     <div className="flex flex-col min-h-[calc(100dvh-56px)] bg-[#f6f4df] text-[#184837]">
-      {/* Thanh điều khiển gọn trên cùng (chọn lớp, buổi, tìm kiếm) */}
+      {/* Thanh điều khiển gọn trên cùng (chọn lớp, buổi, tìm kiếm + chỉ báo trạng thái đồng bộ) */}
       <div className="sticky top-0 z-20 bg-[#104735] text-white p-2.5 space-y-2 shadow-md">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-sm font-black leading-tight flex items-center gap-1.5">
+          <div className="min-w-0">
+            <div className="text-sm font-black leading-tight flex items-center gap-1.5 flex-wrap">
               <span>📱 Điều khiển Giáo viên</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${statusBadge.cls}`}>
+                {statusBadge.text}
+              </span>
               {isSessionClosed && (
                 <span className="px-1.5 py-0.5 rounded bg-rose-500 text-[10px] font-black">ĐÃ CHỐT</span>
               )}

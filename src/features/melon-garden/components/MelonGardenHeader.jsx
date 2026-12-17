@@ -18,6 +18,8 @@ import {
   Smartphone,
   Lock,
   Unlock,
+  QrCode,
+  ExternalLink,
 } from 'lucide-react';
 import { MELON_ART_ASSETS } from '../config/melonConfig';
 
@@ -41,7 +43,9 @@ export const MelonGardenHeader = ({
   onAddSession,
   onOpenCloseSession,
   onOpenTeacherControl,
+  onOpenQrControl,
   onOpenTvMode,
+  onOpenTvNewTab,
   onOpenReport,
   onUndoLast,
   onUpdateAudioSettings,
@@ -153,27 +157,49 @@ export const MelonGardenHeader = ({
           )}
         </div>
 
-        {/* Chế độ Điều khiển ĐT & Trình chiếu Tivi */}
+        {/* Chế độ Điều khiển ĐT + Mã QR + Trình chiếu Tivi (cùng tab & tab mới) */}
+        {!isReadOnly && (
+          <button
+            type="button"
+            onClick={onOpenQrControl}
+            title="Hiện mã QR để mở Teacher Control Mode trên điện thoại"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-sky-500/30 hover:bg-sky-500/45 text-sky-100 border border-sky-300/45 text-xs font-extrabold"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Điều khiển ĐT (QR)</span>
+          </button>
+        )}
+
         {!isReadOnly && (
           <button
             type="button"
             onClick={onOpenTeacherControl}
-            title="Chế độ Điều khiển Giáo viên (tối ưu thao tác 1 tay trên điện thoại)"
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 border border-sky-300/40 text-xs font-extrabold"
+            title="Chuyển sang giao diện Điều khiển 1 tay ngay trên máy này"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-extrabold"
           >
             <Smartphone className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Điều khiển</span>
+            <span className="hidden xl:inline">1 tay</span>
           </button>
         )}
 
         <button
           type="button"
           onClick={onOpenTvMode}
-          title="Chế độ Trình chiếu Tivi (toàn màn hình 8×5, ẩn thanh quản trị, tự cập nhật)"
+          title="Chế độ Trình chiếu Tivi toàn màn hình 8×5"
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#ffda72] hover:bg-[#f6cb52] text-[#523c09] text-xs font-black"
         >
           <Tv className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Tivi</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTvNewTab}
+          title="Mở chế độ Tivi ở tab mới độc lập (ẩn toàn bộ Sidebar & quản trị)"
+          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-amber-400/25 hover:bg-amber-400/40 text-amber-100 border border-amber-300/40 text-xs font-extrabold"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">Tivi tab mới</span>
         </button>
 
         {/* Chốt buổi học / Mở lại buổi */}

@@ -56,6 +56,7 @@ import { MelonUndoPreviewModal } from './MelonUndoPreviewModal';
 import { MelonSessionCloseModal } from './MelonSessionCloseModal';
 import { MelonTeacherControlView } from './MelonTeacherControlView';
 import { MelonTvPresentationOverlay } from './MelonTvPresentationOverlay';
+import { MelonQrControlModal } from './MelonQrControlModal';
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -67,6 +68,10 @@ export default function MelonGardenView({
   students: rawStudents = [],
   teacherProfile = null,
   isModal = false,
+  isStandaloneTab = false,
+  initialMode = 'overview', // 'overview' | 'controller' | 'tv'
+  initialDate = null,
+  initialSlot = null,
   onSelectClass,
   onClose,
   onPointsChanged,
@@ -79,22 +84,25 @@ export default function MelonGardenView({
   const animatedEventIdsRef = useRef(new Set());
 
   const todayVN = useMemo(() => getTodayVN(), []);
-  const [selectedDate, setSelectedDate] = useState(todayVN);
-  const [mondayStr, setMondayStr] = useState(() => getWeekMondayVN(todayVN));
-  const [academicYear, setAcademicYear] = useState(() => getAcademicYearFromDate(todayVN));
+  const [selectedDate, setSelectedDate] = useState(initialDate || todayVN);
+  const [mondayStr, setMondayStr] = useState(() => getWeekMondayVN(initialDate || todayVN));
+  const [academicYear, setAcademicYear] = useState(() => getAcademicYearFromDate(initialDate || todayVN));
 
   const [sessions, setSessions] = useState([]);
   const [sessionAuditLogs, setSessionAuditLogs] = useState([]);
   const [teacherNotesMap, setTeacherNotesMap] = useState({});
-  const [activeSlot, setActiveSlot] = useState('S1');
+  const [activeSlot, setActiveSlot] = useState(initialSlot || 'S1');
   const [events, setEvents] = useState([]);
   const [attendanceMapByDate, setAttendanceMapByDate] = useState({});
   const [syncMode, setSyncMode] = useState('local_preview');
   const [syncReason, setSyncReason] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const [displayMode, setDisplayMode] = useState('overview'); // 'overview' | 'controller'
-  const [tvMode, setTvMode] = useState(false);
+  const [displayMode, setDisplayMode] = useState(initialMode === 'controller' ? 'controller' : 'overview');
+  const [tvMode, setTvMode] = useState(initialMode === 'tv');
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState('connected'); // 'connected' | 'syncing' | 'offline' | 'saved'
+  const [previewDemoStudents, setPreviewDemoStudents] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState('all');
@@ -161,12 +169,13 @@ export default function MelonGardenView({
   const isSessionClosed = Boolean(activeSessionObj?.is_closed);
 
   const normalizedStudents = useMemo(() => {
-    const all = normalizeMelonStudents(rawStudents);
+    const sourceList = rawStudents && rawStudents.length > 0 ? rawStudents : previewDemoStudents || [];
+    const all = normalizeMelonStudents(sourceList);
     if (isReadOnly && teacherProfile?.id) {
       return all.filter((s) => String(s.id) === String(teacherProfile.id));
     }
     return all;
-  }, [rawStudents, isReadOnly, teacherProfile?.id]);
+  }, [rawStudents, previewDemoStudents, isReadOnly, teacherProfile?.id]);
 
   // Đồng bộ cài đặt âm thanh & tắt khi rời khỏi module
   useEffect(() => {
@@ -345,6 +354,7 @@ export default function MelonGardenView({
     let absentCount = 0;
     let unmarkedCount = 0;
     let sessionDrops = 0;
+    let totalHarvested = 0;
     let totalPending = 0;
     let harvestablePending = 0;
     let totalPoints = 0;
@@ -358,6 +368,7 @@ export default function MelonGardenView({
       else if (s.isPresent) presentCount += 1;
       else unmarkedCount += 1;
       sessionDrops += s.sessionDrops;
+      totalHarvested += s.harvested;
       totalPending += s.pending;
       if (!s.isAbsent) harvestablePending += s.pending;
       totalPoints += s.points;
@@ -371,6 +382,7 @@ export default function MelonGardenView({
       absentCount,
       unmarkedCount,
       sessionDrops,
+      totalHarvested,
       totalPending,
       harvestablePending,
       totalPoints,
@@ -422,6 +434,7 @@ export default function MelonGardenView({
     const prevState = studentStateMap.get(student.id);
     busyStudentsRef.current.add(lockId);
     setIsBusy(true);
+    setConnectionStatus('syncing');
     setFailedRetryAction(null);
     setHarvestPraise(null);
 
@@ -457,13 +470,16 @@ export default function MelonGardenView({
       const isFlowering = nextState.isFlowering && !prevState?.isFlowering;
 
       triggerLiveEffects(student, res.event, { stageUp, isFlowering, justRipened });
-      const savedTag = res.confirmedByServer ? ' (Supabase)' : ' (cục bộ)';
+      setConnectionStatus('saved');
+      setTimeout(() => setConnectionStatus((cur) => (cur === 'saved' ? 'connected' : cur)), 2000);
+      const savedTag = res.confirmedByServer ? ' (Supabase)' : ' (xem thử Preview)';
       showToast(
         justRipened
           ? `🍉 ${student.fullName} vừa chín thêm quả dưa mới!${savedTag}`
           : `💧 ${student.fullName}: ${activity.shortLabel}${savedTag}`
       );
     } catch (err) {
+      setConnectionStatus(err?.retryable ? 'offline' : 'connected');
       if (err?.retryable) {
         setFailedRetryAction({
           label: `Tưới ${activity.shortLabel} cho ${student.fullName}`,
@@ -574,6 +590,7 @@ export default function MelonGardenView({
       showToast(`🎉 ${praiseText}`);
       onPointsChanged?.(student.id, res.pointsAwarded, `[MELON_GARDEN] ${praiseText}`);
     } catch (err) {
+      setConnectionStatus(err?.retryable ? 'offline' : 'connected');
       if (err?.retryable) {
         setFailedRetryAction({
           label: `Thu hoạch cho ${student.fullName}`,
@@ -829,6 +846,28 @@ export default function MelonGardenView({
     rootRef.current?.requestFullscreen?.().catch(() => {});
   };
 
+  const handleOpenTvNewTab = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(`${window.location.origin}/vuon-dua`);
+    url.searchParams.set('mode', 'tv');
+    if (currentClass?.id) url.searchParams.set('classId', String(currentClass.id));
+    url.searchParams.set('date', selectedDate);
+    url.searchParams.set('slot', activeSlot);
+    window.open(url.toString(), '_blank', 'noopener');
+  };
+
+  const handleLoadPreviewDemoClass = () => {
+    const demoList = Array.from({ length: 40 }, (_, i) => ({
+      id: `preview-hs-${String(i + 1).padStart(2, '0')}`,
+      code: `HS${String(i + 1).padStart(2, '0')}`,
+      full_name: `Học sinh thử nghiệm ${String(i + 1).padStart(2, '0')}`,
+      team_group: (i % 4) + 1,
+      status: 'Present',
+    }));
+    setPreviewDemoStudents(demoList);
+    showToast('🌱 Đã nạp 40 ô thử nghiệm (chế độ Preview an toàn, không ghi dữ liệu thật).');
+  };
+
   const handleExitTvMode = () => {
     setTvMode(false);
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -873,6 +912,7 @@ export default function MelonGardenView({
           isSessionClosed={isSessionClosed}
           isSunday={isSundaySelected}
           isPastDate={isPastSelected}
+          connectionStatus={connectionStatus}
           students={normalizedStudents}
           studentStateMap={studentStateMap}
           canUndo={Boolean(latestUndoableEvent)}
@@ -922,7 +962,9 @@ export default function MelonGardenView({
             onAddSession={handleAddSessionForDay}
             onOpenCloseSession={() => setShowCloseSession(true)}
             onOpenTeacherControl={() => setDisplayMode('controller')}
+            onOpenQrControl={() => setShowQrModal(true)}
             onOpenTvMode={handleOpenTvMode}
+            onOpenTvNewTab={handleOpenTvNewTab}
             onOpenReport={() => setShowReport(true)}
             onUndoLast={() => handleRequestUndoEvent(latestUndoableEvent)}
             onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
@@ -1031,6 +1073,15 @@ export default function MelonGardenView({
                 <p className="text-xs font-semibold text-[#184837]/80">
                   Vườn dưa tri thức dùng trực tiếp danh sách học sinh thật của LMS (không chèn tên mẫu).
                 </p>
+                {syncMode === 'local_preview' && !isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={handleLoadPreviewDemoClass}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#187451] hover:bg-[#125d40] text-white text-xs font-black"
+                  >
+                    <span>🌱 Nạp 40 ô thử nghiệm (Chỉ chế độ Preview)</span>
+                  </button>
+                )}
               </div>
             ) : visibleStudents.length === 0 ? (
               <div className="my-8 p-5 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center text-xs font-bold text-[#184837]">
@@ -1066,6 +1117,7 @@ export default function MelonGardenView({
       {/* B. CHẾ ĐỘ TRÌNH CHIẾU TIVI (TOÀN MÀN HÌNH 8×5 CHỈ XEM + CẬP NHẬT REALTIME) */}
       <MelonTvPresentationOverlay
         isOpen={tvMode}
+        isStandaloneTab={isStandaloneTab}
         className={className}
         academicYear={academicYear}
         selectedDate={selectedDate}
@@ -1080,8 +1132,23 @@ export default function MelonGardenView({
         flowerFxIds={flowerFxIds}
         liveBanner={liveBanner}
         audioSettings={audioSettings}
+        isFullscreen={isFullscreen}
         onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
+        onToggleFullscreen={handleToggleFullscreen}
+        onOpenTvNewTab={handleOpenTvNewTab}
+        onOpenQrControl={() => setShowQrModal(true)}
         onExitTvMode={handleExitTvMode}
+      />
+
+      {/* Hộp thoại Mã QR điều khiển bằng điện thoại */}
+      <MelonQrControlModal
+        isOpen={showQrModal}
+        classId={currentClass?.id || 'preview-class'}
+        className={className}
+        selectedDate={selectedDate}
+        sessionSlot={activeSlot}
+        sessionLabel={activeSessionObj?.label || ''}
+        onClose={() => setShowQrModal(false)}
       />
 
       {/* Hộp thoại tưới / thu hoạch nhanh */}

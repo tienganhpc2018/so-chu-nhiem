@@ -31,12 +31,27 @@ const MelonGardenView = React.lazy(() =>
 
 const MainLayout = () => {
   const { user, profile, loading } = useAuth();
-  const [activeTab, setActiveTab] = useState(() => {
+  const routeMelonParams = React.useMemo(() => {
     try {
       const path = (window.location.pathname || '').toLowerCase();
       const params = new URLSearchParams(window.location.search || '');
-      const queryTab = (params.get('tab') || '').toLowerCase();
-      if (path.includes('vuon-dua') || queryTab === 'melongarden' || queryTab === 'vuon-dua') {
+      const isVuonDua = path.includes('vuon-dua') || params.get('tab') === 'melongarden';
+      const rawMode = (params.get('mode') || '').toLowerCase();
+      return {
+        isVuonDua,
+        mode: rawMode === 'tv' ? 'tv' : rawMode === 'control' ? 'controller' : 'overview',
+        classId: params.get('classId') || null,
+        date: params.get('date') || null,
+        slot: params.get('slot') || null,
+      };
+    } catch {
+      return { isVuonDua: false, mode: 'overview', classId: null, date: null, slot: null };
+    }
+  }, []);
+
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      if (routeMelonParams.isVuonDua) {
         return 'melongarden';
       }
       return localStorage.getItem('sochunhiem_active_tab') || 'behavior';
@@ -237,6 +252,59 @@ const MainLayout = () => {
 
   if (!user) {
     return <Auth />;
+  }
+
+  // Chế độ mở độc lập toàn màn hình cho /vuon-dua?mode=tv hoặc /vuon-dua?mode=control (ẩn hoàn toàn Sidebar & Header)
+  if (routeMelonParams.isVuonDua && (routeMelonParams.mode === 'tv' || routeMelonParams.mode === 'controller')) {
+    const requestedId = routeMelonParams.classId;
+    const isPreviewPlaceholder = !requestedId || requestedId === 'preview-class' || requestedId === 'no-class';
+    const authorizedClass = isPreviewPlaceholder
+      ? currentClass
+      : classes.find((c) => String(c.id) === String(requestedId));
+
+    if (!isPreviewPlaceholder && classes.length > 0 && !authorizedClass) {
+      return (
+        <div className="min-h-screen bg-[#f6f4df] flex items-center justify-center p-6 text-[#184837]">
+          <div className="max-w-md w-full bg-white rounded-3xl border-2 border-rose-200 p-6 text-center space-y-3 shadow-xl">
+            <div className="text-4xl">🔒</div>
+            <h1 className="text-lg font-black text-rose-800">Không có quyền truy cập lớp này</h1>
+            <p className="text-xs font-semibold text-slate-600">
+              Tài khoản giáo viên hiện tại không được phân công quản lý lớp được yêu cầu trong đường dẫn.
+            </p>
+            <a
+              href="/vuon-dua"
+              className="inline-block px-4 py-2 rounded-xl bg-[#187451] text-white text-xs font-black"
+            >
+              Về Vườn dưa của lớp mình
+            </a>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#f6f4df] text-[#104735] font-black">
+            🍉 Đang mở Vườn dưa tri thức...
+          </div>
+        }
+      >
+        <MelonGardenView
+          classes={classes}
+          currentClass={authorizedClass || currentClass}
+          students={students}
+          teacherProfile={profile}
+          isModal={true}
+          isStandaloneTab={true}
+          initialMode={routeMelonParams.mode}
+          initialDate={routeMelonParams.date}
+          initialSlot={routeMelonParams.slot}
+          onSelectClass={setCurrentClass}
+          onPointsChanged={() => currentClass?.id && fetchStudents(currentClass.id)}
+        />
+      </React.Suspense>
+    );
   }
 
   // Titles mapping per activeTab
