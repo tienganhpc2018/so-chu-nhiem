@@ -23,6 +23,14 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export const MELON_RT_CHANNEL_NAME = 'mrhai_melon_garden_rt_v2';
 
 /**
+ * Chế độ LOCAL MODE chính thức (V2.2 Production Release Phase 1):
+ * Cô lập hoàn toàn thao tác ghi Supabase & onPointsChanged để không ảnh hưởng Sổ Nề Nếp hiện tại.
+ * Chỉ mở lại Supabase server sync khi có biến môi trường tường minh VITE_MELON_CLOUD_SYNC=true.
+ */
+export const MELON_LOCAL_ONLY_MODE =
+  String(import.meta?.env?.VITE_MELON_CLOUD_SYNC || '').toLowerCase() !== 'true';
+
+/**
  * Xác định chế độ Preview an toàn (không dựa vào tên miền như căn cứ duy nhất):
  * Ưu tiên biến môi trường tường minh (VITE_MELON_ENV / VITE_MELON_PREVIEW_SAFE_MODE),
  * sau đó mới kiểm tra dự phòng tên miền nhánh preview (*-git-feat-*).
@@ -56,6 +64,59 @@ function getLocalAuditKey(classId, academicYear) {
 
 function getLocalNotesKey(classId, academicYear) {
   return `mrhai_melon_garden_notes_v2_${classId}_${academicYear}`;
+}
+
+function getLocalStudentsKey(classId, academicYear) {
+  return `mrhai_melon_garden_students_v2_${classId}_${academicYear}`;
+}
+
+export function loadLocalCustomStudents(classId, academicYear) {
+  return readLocalJson(getLocalStudentsKey(classId, academicYear), []);
+}
+
+export function saveLocalCustomStudents(classId, academicYear, students) {
+  return writeLocalJson(getLocalStudentsKey(classId, academicYear), Array.isArray(students) ? students : []);
+}
+
+export function exportMelonBackupPayload({ classId, className, academicYear }) {
+  return {
+    schema: 'mrhai_melon_garden_backup_v2',
+    exportedAt: new Date().toISOString(),
+    classId: String(classId),
+    className: String(className || ''),
+    academicYear: String(academicYear),
+    events: readLocalJson(getLocalLedgerKey(classId, academicYear), []),
+    sessions: readLocalJson(getLocalSessionsKey(classId, academicYear), []),
+    sessionAuditLogs: readLocalJson(getLocalAuditKey(classId, academicYear), []),
+    teacherNotesMap: readLocalJson(getLocalNotesKey(classId, academicYear), {}),
+    customStudents: readLocalJson(getLocalStudentsKey(classId, academicYear), []),
+  };
+}
+
+export function importMelonBackupPayload({ classId, academicYear, rawJsonText }) {
+  let parsed;
+  try {
+    parsed = typeof rawJsonText === 'string' ? JSON.parse(rawJsonText) : rawJsonText;
+  } catch {
+    throw new Error('File sao lưu JSON không hợp lệ.');
+  }
+  if (!parsed || parsed.schema !== 'mrhai_melon_garden_backup_v2' || !Array.isArray(parsed.events)) {
+    throw new Error('File không đúng định dạng sao lưu Vườn Dưa Tri Thức (mrhai_melon_garden_backup_v2).');
+  }
+  const events = parsed.events;
+  const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+  const auditLogs = Array.isArray(parsed.sessionAuditLogs) ? parsed.sessionAuditLogs : [];
+  const notesMap = parsed.teacherNotesMap && typeof parsed.teacherNotesMap === 'object' ? parsed.teacherNotesMap : {};
+  const customStudents = Array.isArray(parsed.customStudents) ? parsed.customStudents : [];
+
+  writeLocalJson(getLocalLedgerKey(classId, academicYear), events);
+  writeLocalJson(getLocalSessionsKey(classId, academicYear), sessions);
+  writeLocalJson(getLocalAuditKey(classId, academicYear), auditLogs);
+  writeLocalJson(getLocalNotesKey(classId, academicYear), notesMap);
+  if (customStudents.length > 0) {
+    writeLocalJson(getLocalStudentsKey(classId, academicYear), customStudents);
+  }
+  return { events, sessions, sessionAuditLogs: auditLogs, teacherNotesMap: notesMap, customStudents };
 }
 
 function readLocalJson(key, fallback) {
@@ -104,10 +165,10 @@ export async function loadMelonGardenData({ classId, academicYear, dateStr }) {
   const localNotes = readLocalJson(getLocalNotesKey(classId, academicYear), {});
   const attendanceMapByDate = {};
 
-  if (isPreviewSafeMode()) {
+  if (MELON_LOCAL_ONLY_MODE || isPreviewSafeMode()) {
     return {
       mode: 'local_preview',
-      modeReason: 'Bản Xem thử Vercel Preview — Chạy chế độ Demo an toàn, KHÔNG kết nối ghi vào Supabase Production.',
+      modeReason: 'Đang lưu trên thiết bị này (Local Mode — tách biệt hoàn toàn với Sổ Nề Nếp & Supabase).',
       events: localEvents,
       sessions: localSessions.length > 0 ? localSessions : defaultSessions,
       sessionAuditLogs: localAudit,

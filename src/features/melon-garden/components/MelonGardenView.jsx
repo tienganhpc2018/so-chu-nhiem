@@ -24,16 +24,21 @@ import {
   normalizeMelonStudents,
 } from '../systems/melonLedgerEngine';
 import {
+  MELON_LOCAL_ONLY_MODE,
   MELON_RT_CHANNEL_NAME,
   closeMelonSessionAction,
   ensureMelonSession,
+  exportMelonBackupPayload,
   getUndoPreview,
   harvestMelonAction,
+  importMelonBackupPayload,
   isValidUuid,
+  loadLocalCustomStudents,
   loadMelonGardenData,
   recordMelonActivity,
   recordMelonAttendance,
   reopenMelonSessionAction,
+  saveLocalCustomStudents,
   saveMelonTeacherNote,
   undoMelonEventAction,
 } from '../systems/melonStore';
@@ -103,6 +108,9 @@ export default function MelonGardenView({
   const [showQrModal, setShowQrModal] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('connected'); // 'connected' | 'syncing' | 'offline' | 'saved'
   const [previewDemoStudents, setPreviewDemoStudents] = useState(null);
+  const [localCustomStudents, setLocalCustomStudents] = useState([]);
+  const [manualRosterText, setManualRosterText] = useState('');
+  const backupFileInputRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState('all');
@@ -169,13 +177,18 @@ export default function MelonGardenView({
   const isSessionClosed = Boolean(activeSessionObj?.is_closed);
 
   const normalizedStudents = useMemo(() => {
-    const sourceList = rawStudents && rawStudents.length > 0 ? rawStudents : previewDemoStudents || [];
+    const sourceList =
+      rawStudents && rawStudents.length > 0
+        ? rawStudents
+        : localCustomStudents.length > 0
+          ? localCustomStudents
+          : previewDemoStudents || [];
     const all = normalizeMelonStudents(sourceList);
     if (isReadOnly && teacherProfile?.id) {
       return all.filter((s) => String(s.id) === String(teacherProfile.id));
     }
     return all;
-  }, [rawStudents, previewDemoStudents, isReadOnly, teacherProfile?.id]);
+  }, [rawStudents, localCustomStudents, previewDemoStudents, isReadOnly, teacherProfile?.id]);
 
   // Đồng bộ cài đặt âm thanh & tắt khi rời khỏi module
   useEffect(() => {
@@ -272,6 +285,7 @@ export default function MelonGardenView({
     setSessionAuditLogs(res.sessionAuditLogs || []);
     setTeacherNotesMap(res.teacherNotesMap || {});
     setAttendanceMapByDate(res.attendanceMapByDate || {});
+    setLocalCustomStudents(loadLocalCustomStudents(currentClass.id, academicYear));
     // Đánh dấu mọi sự kiện cũ đã tồn tại khi tải/kết nối lại -> KHÔNG phát lại hiệu ứng cũ!
     (res.events || []).forEach((ev) => animatedEventIdsRef.current.add(String(ev.source_event_id || ev.id)));
     setLoading(false);
@@ -588,7 +602,9 @@ export default function MelonGardenView({
       setHarvestPraise({ qty: res.harvestedQty, points: res.pointsAwarded, message: praiseText });
       triggerLiveEffects(student, res.event);
       showToast(`🎉 ${praiseText}`);
-      onPointsChanged?.(student.id, res.pointsAwarded, `[MELON_GARDEN] ${praiseText}`);
+      if (!MELON_LOCAL_ONLY_MODE) {
+        onPointsChanged?.(student.id, res.pointsAwarded, `[MELON_GARDEN] ${praiseText}`);
+      }
     } catch (err) {
       setConnectionStatus(err?.retryable ? 'offline' : 'connected');
       if (err?.retryable) {
@@ -640,7 +656,9 @@ export default function MelonGardenView({
         totalHarvested += res.harvestedQty;
         totalPts += res.pointsAwarded;
         animatedEventIdsRef.current.add(String(res.event?.source_event_id || res.event?.id));
-        onPointsChanged?.(st.id, res.pointsAwarded, `[MELON_GARDEN] Thu hoạch ${res.harvestedQty} quả`);
+        if (!MELON_LOCAL_ONLY_MODE) {
+          onPointsChanged?.(st.id, res.pointsAwarded, `[MELON_GARDEN] Thu hoạch ${res.harvestedQty} quả`);
+        }
       }
 
       setEvents(workingEvents);
@@ -723,7 +741,7 @@ export default function MelonGardenView({
       setEvents(res.events);
       setUndoPreview(null);
       melonAudio.playSfx('undo');
-      if (res.pointsDeducted > 0) {
+      if (res.pointsDeducted > 0 && !MELON_LOCAL_ONLY_MODE) {
         onPointsChanged?.(
           undoPreview.targetEvent.student_id,
           -res.pointsDeducted,
@@ -739,6 +757,56 @@ export default function MelonGardenView({
       showToast(`⚠️ ${err?.message || 'Không thể hoàn tác thao tác.'}`);
     } finally {
       setIsBusy(false);
+    }
+  };
+
+  const handleSaveManualRoster = () => {
+    const names = manualRosterText
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*\d+[\.\)\-\s]+/, '').trim())
+      .filter(Boolean);
+    if (names.length === 0) {
+      showToast('⚠️ Vui lòng nhập ít nhất 1 tên học sinh (mỗi dòng 1 em).');
+      return;
+    }
+    const built = names.map((full_name, idx) => ({
+      id: `local-${classId}-${idx + 1}`,
+      full_name,
+      team_group: (idx % 4) + 1,
+    }));
+    saveLocalCustomStudents(classId, academicYear, built);
+    setLocalCustomStudents(built);
+    setManualRosterText('');
+    showToast(`✅ Đã lưu danh sách ${built.length} học sinh cục bộ cho lớp ${className}.`);
+  };
+
+  const handleExportBackupJson = () => {
+    const payload = exportMelonBackupPayload({ classId, className, academicYear });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MR-HAI-Vuon-Dua-${String(className || 'lop').replace(/\s+/g, '_')}-${academicYear}-${selectedDate}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('💾 Đã xuất file sao lưu JSON Vườn dưa thành công.');
+  };
+
+  const handleImportBackupFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const restored = importMelonBackupPayload({ classId, academicYear, rawJsonText: text });
+      setEvents(restored.events);
+      if (restored.sessions.length > 0) setSessions(restored.sessions);
+      setSessionAuditLogs(restored.sessionAuditLogs);
+      setTeacherNotesMap(restored.teacherNotesMap);
+      if (restored.customStudents.length > 0) setLocalCustomStudents(restored.customStudents);
+      showToast(`✅ Đã khôi phục thành công ${restored.events.length} giao dịch từ file JSON!`);
+    } catch (err) {
+      showToast(`⚠️ ${err?.message || 'Không thể khôi phục file JSON.'}`);
     }
   };
 
@@ -951,6 +1019,7 @@ export default function MelonGardenView({
             canUndo={!isReadOnly && Boolean(latestUndoableEvent)}
             isModal={isModal}
             isReadOnly={isReadOnly}
+            hideQrControl={MELON_LOCAL_ONLY_MODE}
             onSelectClass={(cid) => {
               const found = classes.find((c) => String(c.id) === String(cid));
               if (found) onSelectClass?.(found);
@@ -966,6 +1035,8 @@ export default function MelonGardenView({
             onOpenTvMode={handleOpenTvMode}
             onOpenTvNewTab={handleOpenTvNewTab}
             onOpenReport={() => setShowReport(true)}
+            onExportBackupJson={handleExportBackupJson}
+            onImportBackupJson={() => backupFileInputRef.current?.click()}
             onUndoLast={() => handleRequestUndoEvent(latestUndoableEvent)}
             onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
             onToggleFullscreen={handleToggleFullscreen}
@@ -1067,20 +1138,38 @@ export default function MelonGardenView({
                 🌱 Đang tải dữ liệu Vườn dưa tri thức...
               </div>
             ) : normalizedStudents.length === 0 ? (
-              <div className="my-8 p-6 rounded-2xl bg-white/80 border border-[#d6dfcb] text-center space-y-1.5 max-w-lg mx-auto">
+              <div className="my-6 p-5 rounded-2xl bg-white/90 border border-[#d6dfcb] text-center space-y-3 max-w-lg mx-auto">
                 <div className="text-3xl">🍉</div>
-                <h2 className="text-base font-black text-[#104735]">Lớp {className} chưa có học sinh</h2>
+                <h2 className="text-base font-black text-[#104735]">Lớp {className} chưa có danh sách học sinh</h2>
                 <p className="text-xs font-semibold text-[#184837]/80">
-                  Vườn dưa tri thức dùng trực tiếp danh sách học sinh thật của LMS (không chèn tên mẫu).
+                  Vườn dưa tự dùng danh sách học sinh của LMS. Nếu lớp chưa có học sinh, Thầy/Cô có thể dán nhanh danh sách bên dưới (mỗi dòng 1 em) để lưu cục bộ trên thiết bị này.
                 </p>
-                {syncMode === 'local_preview' && !isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={handleLoadPreviewDemoClass}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#187451] hover:bg-[#125d40] text-white text-xs font-black"
-                  >
-                    <span>🌱 Nạp 40 ô thử nghiệm (Chỉ chế độ Preview)</span>
-                  </button>
+                {!isReadOnly && (
+                  <div className="space-y-2 text-left">
+                    <textarea
+                      rows={5}
+                      value={manualRosterText}
+                      onChange={(e) => setManualRosterText(e.target.value)}
+                      placeholder={'Nguyễn Văn An\nTrần Thị Bình\nLê Minh Chi...'}
+                      className="w-full rounded-xl border border-[#c8d8be] bg-[#fffef8] p-2.5 text-xs font-semibold text-[#184837] outline-none focus:border-[#187451]"
+                    />
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveManualRoster}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#187451] hover:bg-[#125d40] text-white text-xs font-black"
+                      >
+                        <span>💾 Lưu danh sách học sinh</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLoadPreviewDemoClass}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-extrabold"
+                      >
+                        <span>🌱 Nạp 40 ô thử nghiệm</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             ) : visibleStudents.length === 0 ? (
@@ -1133,6 +1222,7 @@ export default function MelonGardenView({
         liveBanner={liveBanner}
         audioSettings={audioSettings}
         isFullscreen={isFullscreen}
+        hideQrControl={MELON_LOCAL_ONLY_MODE}
         onUpdateAudioSettings={(patch) => setAudioSettings((p) => ({ ...p, ...patch }))}
         onToggleFullscreen={handleToggleFullscreen}
         onOpenTvNewTab={handleOpenTvNewTab}
@@ -1140,16 +1230,27 @@ export default function MelonGardenView({
         onExitTvMode={handleExitTvMode}
       />
 
-      {/* Hộp thoại Mã QR điều khiển bằng điện thoại */}
-      <MelonQrControlModal
-        isOpen={showQrModal}
-        classId={currentClass?.id || 'preview-class'}
-        className={className}
-        selectedDate={selectedDate}
-        sessionSlot={activeSlot}
-        sessionLabel={activeSessionObj?.label || ''}
-        onClose={() => setShowQrModal(false)}
+      {/* Input ẩn dùng cho khôi phục sao lưu JSON */}
+      <input
+        ref={backupFileInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleImportBackupFileChange}
       />
+
+      {/* Hộp thoại Mã QR điều khiển bằng điện thoại (tạm ẩn trong Local Mode) */}
+      {!MELON_LOCAL_ONLY_MODE && (
+        <MelonQrControlModal
+          isOpen={showQrModal}
+          classId={currentClass?.id || 'preview-class'}
+          className={className}
+          selectedDate={selectedDate}
+          sessionSlot={activeSlot}
+          sessionLabel={activeSessionObj?.label || ''}
+          onClose={() => setShowQrModal(false)}
+        />
+      )}
 
       {/* Hộp thoại tưới / thu hoạch nhanh */}
       <MelonStudentDrawer

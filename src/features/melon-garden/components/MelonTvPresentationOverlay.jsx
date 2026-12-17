@@ -40,6 +40,7 @@ export const MelonTvPresentationOverlay = ({
   liveBanner = null,
   audioSettings,
   isFullscreen = false,
+  hideQrControl = false,
   onUpdateAudioSettings,
   onToggleFullscreen,
   onOpenTvNewTab,
@@ -98,15 +99,17 @@ export const MelonTvPresentationOverlay = ({
               {compactInfo ? <PanelTopOpen className="w-3.5 h-3.5" /> : <PanelTopClose className="w-3.5 h-3.5" />}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenQrControl}
-              title="Hiện mã QR để điều khiển bằng điện thoại"
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-sky-500/30 hover:bg-sky-500/45 text-sky-100 border border-sky-300/40 text-[11px] font-extrabold"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">QR ĐT</span>
-            </button>
+            {!hideQrControl && (
+              <button
+                type="button"
+                onClick={onOpenQrControl}
+                title="Hiện mã QR để điều khiển bằng điện thoại"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-sky-500/30 hover:bg-sky-500/45 text-sky-100 border border-sky-300/40 text-[11px] font-extrabold"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">QR ĐT</span>
+              </button>
+            )}
 
             {!isStandaloneTab && (
               <button

@@ -20,6 +20,8 @@ import {
   Unlock,
   QrCode,
   ExternalLink,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { MELON_ART_ASSETS } from '../config/melonConfig';
 
@@ -38,6 +40,7 @@ export const MelonGardenHeader = ({
   canUndo = false,
   isModal = false,
   isReadOnly = false,
+  hideQrControl = false,
   onSelectClass,
   onSelectSession,
   onAddSession,
@@ -47,6 +50,8 @@ export const MelonGardenHeader = ({
   onOpenTvMode,
   onOpenTvNewTab,
   onOpenReport,
+  onExportBackupJson,
+  onImportBackupJson,
   onUndoLast,
   onUpdateAudioSettings,
   onToggleFullscreen,
@@ -78,11 +83,11 @@ export const MelonGardenHeader = ({
     }
     return (
       <span
-        title={syncReason}
+        title={syncReason || 'Dữ liệu Vườn Dưa đang được lưu cục bộ trên thiết bị này'}
         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-300/20 border border-amber-200/40 text-amber-100 text-[10.5px] font-bold"
       >
         <HardDrive className="w-3 h-3" />
-        <span>Xem thử cục bộ</span>
+        <span>Đang lưu trên thiết bị này</span>
       </span>
     );
   };
@@ -157,8 +162,8 @@ export const MelonGardenHeader = ({
           )}
         </div>
 
-        {/* Chế độ Điều khiển ĐT + Mã QR + Trình chiếu Tivi (cùng tab & tab mới) */}
-        {!isReadOnly && (
+        {/* Chế độ Điều khiển ĐT + Mã QR (tạm ẩn trong Local Mode) + Trình chiếu Tivi */}
+        {!isReadOnly && !hideQrControl && (
           <button
             type="button"
             onClick={onOpenQrControl}
@@ -227,6 +232,29 @@ export const MelonGardenHeader = ({
           <BookOpen className="w-3.5 h-3.5 text-[#187451]" />
           <span className="hidden md:inline">Báo cáo & Excel</span>
         </button>
+
+        {!isReadOnly && (
+          <div className="inline-flex items-center gap-0.5 bg-white/10 p-0.5 rounded-xl border border-white/15">
+            <button
+              type="button"
+              onClick={onExportBackupJson}
+              title="Sao lưu dữ liệu Vườn dưa ra file JSON"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-emerald-100 hover:bg-white/15 text-[11px] font-extrabold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden 2xl:inline">Sao lưu</span>
+            </button>
+            <button
+              type="button"
+              onClick={onImportBackupJson}
+              title="Khôi phục dữ liệu Vườn dưa từ file JSON"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-amber-100 hover:bg-white/15 text-[11px] font-extrabold"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span className="hidden 2xl:inline">Khôi phục</span>
+            </button>
+          </div>
+        )}
 
         <button
           type="button"
