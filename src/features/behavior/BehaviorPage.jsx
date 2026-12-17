@@ -33,6 +33,9 @@ const GameCenterModal = React.lazy(() =>
 const MelonGardenModal = React.lazy(() =>
   import('../melon-garden/MelonGardenModal')
 );
+const RubikPickerModal = React.lazy(() =>
+  import('../games/rubik-picker/RubikPickerModal')
+);
 
 export const BehaviorPage = ({
   currentClass,
@@ -72,6 +75,7 @@ export const BehaviorPage = ({
     armyMarch: false,
     christmasRace: false,
     melonGarden: false,
+    rubikPicker: false,
     gameCenter: false,
     timer: false,
     seating: false
@@ -600,6 +604,7 @@ export const BehaviorPage = ({
         onOpenArmyMarch={() => openModal('armyMarch')}
         onOpenChristmasRace={() => openModal('christmasRace')}
         onOpenMelonGarden={() => openModal('melonGarden')}
+        onOpenRubikPicker={() => openModal('rubikPicker')}
         onOpenGameCenter={() => openModal('gameCenter')}
         onOpenTimer={() => openModal('timer')}
         onOpenSeatingChart={() => openModal('seating')}
@@ -1184,6 +1189,66 @@ export const BehaviorPage = ({
                 handleApplyPointChange(studentId, deltaPoints, 'plus', reason);
               } else {
                 handleDirectAdjustPoint(studentId, 'plus', deltaPoints);
+              }
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {/* MR HAI – RUBIK GỌI TÊN 3D (Lazy-loaded, chỉ tải Three.js khi mở Rubik) */}
+      {modalState.rubikPicker && (
+        <React.Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#070D1D] text-amber-300 font-black text-lg">
+              🧊 Đang tải MR HAI – Rubik Gọi Tên 3D...
+            </div>
+          }
+        >
+          <RubikPickerModal
+            isOpen={modalState.rubikPicker}
+            onClose={() => closeModal('rubikPicker')}
+            classes={classes.length > 0 ? classes : (currentClass ? [currentClass] : [])}
+            currentClass={currentClass}
+            students={students}
+            teacherProfile={teacherProfile}
+            onSelectClass={(cls) => onSelectClass?.(cls)}
+            onMarkStudentCalled={(studentId) => {
+              if (!studentId) return;
+              setCalledStudentIds((prev) =>
+                prev.includes(studentId) ? prev : [...prev, studentId]
+              );
+            }}
+            onAwardStudentPoints={async ({ studentId, classId, points, reason }) => {
+              handleApplyPointChange(studentId, points, 'plus', reason);
+              const isUuid =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  String(studentId || '')
+                );
+              if (isUuid && classId && /^[0-9a-f-]{36}$/i.test(String(classId))) {
+                // Chỉ ghi giao dịch vào point_history — trigger server on_point_history_inserted tự cập nhật students.total_stars
+                await supabase.from('point_history').insert({
+                  student_id: studentId,
+                  class_id: classId,
+                  points_changed: points,
+                  reason,
+                  action_type: 'add',
+                });
+              }
+            }}
+            onUndoStudentPoints={async ({ studentId, classId, points, reason }) => {
+              handleDirectAdjustPoint(studentId, 'plus', -points);
+              const isUuid =
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                  String(studentId || '')
+                );
+              if (isUuid && classId && /^[0-9a-f-]{36}$/i.test(String(classId))) {
+                await supabase.from('point_history').insert({
+                  student_id: studentId,
+                  class_id: classId,
+                  points_changed: points,
+                  reason,
+                  action_type: 'deduct',
+                });
               }
             }}
           />

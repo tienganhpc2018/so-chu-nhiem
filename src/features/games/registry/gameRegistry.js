@@ -18,6 +18,22 @@ export const GAME_CENTER_REGISTRY = [
     supportsCrossGameAntiRepeat: false,
   },
   {
+    id: 'rubik_3d',
+    modalKey: 'rubikPicker',
+    order: 1,
+    badge: '3D MỚI 🧊',
+    title: 'Rubik Gọi Tên 3D',
+    englishTitle: 'Rubik 3D Name Picker',
+    brand: 'MR HAI – RUBIK GỌI TÊN 3D',
+    icon: '🧊',
+    coverImage: null,
+    fallbackGradient: 'from-slate-900 via-indigo-900 to-amber-600',
+    description:
+      'Khối Rubik 2×2×2 / 3×3×3 tương tác 360° Three.js WebGL, xoay tầng 90°, gọi tên ngẫu nhiên công bằng theo student_id và cộng điểm thi đua tức thì.',
+    tags: ['Rubik 3D WebGL', 'Không gọi trùng', 'Xoay 360°', 'Cộng điểm LMS'],
+    supportsCrossGameAntiRepeat: true,
+  },
+  {
     id: 'christmas_race',
     modalKey: 'christmasRace',
     order: 1,

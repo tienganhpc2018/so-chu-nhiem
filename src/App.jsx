@@ -28,6 +28,9 @@ import { BlindfoldDuckModal } from './features/blindfold-duck/BlindfoldDuckModal
 const MelonGardenView = React.lazy(() =>
   import('./features/melon-garden/components/MelonGardenView')
 );
+const RubikPickerView = React.lazy(() =>
+  import('./features/games/rubik-picker/RubikPickerView')
+);
 
 const MainLayout = () => {
   const { user, profile, loading } = useAuth();
@@ -36,16 +39,18 @@ const MainLayout = () => {
       const path = (window.location.pathname || '').toLowerCase();
       const params = new URLSearchParams(window.location.search || '');
       const isVuonDua = path.includes('vuon-dua') || params.get('tab') === 'melongarden';
+      const isRubik = path.includes('rubik-goi-ten') || params.get('tab') === 'rubikpicker';
       const rawMode = (params.get('mode') || '').toLowerCase();
       return {
         isVuonDua,
+        isRubik,
         mode: rawMode === 'tv' ? 'tv' : rawMode === 'control' ? 'controller' : 'overview',
         classId: params.get('classId') || null,
         date: params.get('date') || null,
         slot: params.get('slot') || null,
       };
     } catch {
-      return { isVuonDua: false, mode: 'overview', classId: null, date: null, slot: null };
+      return { isVuonDua: false, isRubik: false, mode: 'overview', classId: null, date: null, slot: null };
     }
   }, []);
 
@@ -53,6 +58,9 @@ const MainLayout = () => {
     try {
       if (routeMelonParams.isVuonDua) {
         return 'melongarden';
+      }
+      if (routeMelonParams.isRubik) {
+        return 'rubikpicker';
       }
       return localStorage.getItem('sochunhiem_active_tab') || 'behavior';
     } catch (e) {
@@ -688,7 +696,61 @@ const MainLayout = () => {
             </React.Suspense>
           )}
 
-          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && activeTab !== 'melongarden' && (
+          {activeTab === 'rubikpicker' && (
+            <React.Suspense
+              fallback={
+                <div className="p-8 text-center font-black text-amber-300 bg-[#070D1D] rounded-2xl">
+                  🧊 Đang tải MR HAI – Rubik Gọi Tên 3D...
+                </div>
+              }
+            >
+              <div className="h-[calc(100vh-110px)] rounded-2xl overflow-hidden shadow-xl border border-slate-800">
+                <RubikPickerView
+                  classes={classes}
+                  currentClass={currentClass}
+                  students={students}
+                  teacherProfile={profile}
+                  isModal={false}
+                  onSelectClass={setCurrentClass}
+                  onAwardStudentPoints={async ({ studentId, classId, points, reason }) => {
+                    const isUuid =
+                      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                        String(studentId || '')
+                      );
+                    if (isUuid && classId && /^[0-9a-f-]{36}$/i.test(String(classId))) {
+                      await supabase.from('point_history').insert({
+                        student_id: studentId,
+                        class_id: classId,
+                        points_changed: points,
+                        reason,
+                        action_type: 'add',
+                      });
+                      await fetchStudents(classId);
+                    }
+                  }}
+                  onUndoStudentPoints={async ({ studentId, classId, points, reason }) => {
+                    const isUuid =
+                      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                        String(studentId || '')
+                      );
+                    if (isUuid && classId && /^[0-9a-f-]{36}$/i.test(String(classId))) {
+                      await supabase.from('point_history').insert({
+                        student_id: studentId,
+                        class_id: classId,
+                        points_changed: points,
+                        reason,
+                        action_type: 'deduct',
+                      });
+                      await fetchStudents(classId);
+                    }
+                  }}
+                  onClose={() => setActiveTab('behavior')}
+                />
+              </div>
+            </React.Suspense>
+          )}
+
+          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && activeTab !== 'melongarden' && activeTab !== 'rubikpicker' && (
             <TeacherDashboard
               classes={classes}
               currentClass={currentClass}

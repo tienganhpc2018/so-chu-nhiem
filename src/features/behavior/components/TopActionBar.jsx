@@ -42,6 +42,7 @@ export const TopActionBar = ({
   onOpenArmyMarch,
   onOpenChristmasRace,
   onOpenMelonGarden,
+  onOpenRubikPicker,
   onOpenGameCenter,
   onOpenTimer,
   onOpenSeatingChart,
@@ -195,6 +196,22 @@ export const TopActionBar = ({
           <span>Vườn Dưa Tri Thức</span>
           <span className="px-1.5 py-0.5 rounded-full bg-[#ffda72] text-[#523c09] text-[9px] font-black">
             MỚI
+          </span>
+        </button>
+
+        {/* GHIM #1: MR HAI – RUBIK GỌI TÊN 3D */}
+        <button
+          onClick={() => {
+            soundFx.playClick();
+            onOpenRubikPicker?.();
+          }}
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-800 to-amber-600 text-white font-black text-xs shadow-md shadow-indigo-200 border-2 border-amber-300 hover:scale-105 active:scale-95 transition-all"
+          title="MR HAI – Rubik Gọi Tên 3D: Khối Rubik 2×2×2 / 3×3×3 WebGL xoay 360°, gọi tên ngẫu nhiên & cộng điểm thi đua"
+        >
+          <span className="text-sm">🧊</span>
+          <span>Rubik Gọi Tên 3D</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black">
+            3D MỚI
           </span>
         </button>
 
