@@ -8,33 +8,35 @@ export const MELON_ART_CREDIT = 'Hình minh họa từ Mai An Tiêm trồng dưa
 
 export const MELON_ART_ASSETS = {
   stages: [
-    '/games/melon-garden/art-0.webp', // 0 giọt: Hạt giống
-    '/games/melon-garden/art-1.webp', // 1-4 giọt: Nứt hạt / Nảy mầm
-    '/games/melon-garden/art-2.webp', // 5-9 giọt: Cây con / Phát triển dây
-    '/games/melon-garden/art-3.webp', // 10-14 giọt: Tán lá phát triển / Ra hoa vàng
-    '/games/melon-garden/art-4.webp', // 15-19 giọt: Kết quả non / Quả lớn
-    '/games/melon-garden/art-5.webp', // 20 giọt / quả chờ: Quả chín
+    '/games/melon-garden/art-0.webp',     // 0: 0 giọt - Hạt giống
+    '/games/melon-garden/art-mid-1.webp', // 1: 1-2 giọt - Nứt hạt
+    '/games/melon-garden/art-1.webp',     // 2: 3-4 giọt - Nảy mầm
+    '/games/melon-garden/art-mid-2.webp', // 3: 5-6 giọt - Cây con
+    '/games/melon-garden/art-2.webp',     // 4: 7-9 giọt - Phát triển dây
+    '/games/melon-garden/art-mid-3.webp', // 5: 10-11 giọt - Tán lá phát triển
+    '/games/melon-garden/art-3.webp',     // 6: 12-14 giọt - Ra hoa vàng
+    '/games/melon-garden/art-4.webp',     // 7: 15-16 giọt - Kết quả non
+    '/games/melon-garden/art-mid-4.webp', // 8: 17-19 giọt - Quả lớn
+    '/games/melon-garden/art-5.webp',     // 9: 20 giọt / quả chờ - Quả chín
   ],
   hero: '/games/melon-garden/art-6.webp',    // Mai An Tiêm mở màn
   harvest: '/games/melon-garden/art-7.webp', // Mai An Tiêm ôm quả dưa thu hoạch
 };
 
 /**
- * Bảng 10 giai đoạn sinh trưởng chuẩn V2.0
- * - Không giả lập phát triển bằng cách phóng to/thu nhỏ cùng 1 hình.
- * - Dùng trực tiếp 6 tranh gốc lossless; sẵn sàng nạp 4 tranh trung gian (art-mid-1..4.webp) khi bổ sung.
+ * Bảng 10 giai đoạn sinh trưởng chuẩn V2.2 (đủ 10 tranh riêng biệt đồng nhất Mai An Tiêm – Triway)
  */
 export const TEN_GROWTH_STAGES = [
   { stageNumber: 1, minDrops: 0, maxDrops: 0, name: 'Hạt giống', artIndex: 0, isFlowering: false },
   { stageNumber: 2, minDrops: 1, maxDrops: 2, name: 'Nứt hạt', artIndex: 1, isFlowering: false },
-  { stageNumber: 3, minDrops: 3, maxDrops: 4, name: 'Nảy mầm', artIndex: 1, isFlowering: false },
-  { stageNumber: 4, minDrops: 5, maxDrops: 6, name: 'Cây con', artIndex: 2, isFlowering: false },
-  { stageNumber: 5, minDrops: 7, maxDrops: 9, name: 'Phát triển dây', artIndex: 2, isFlowering: false },
-  { stageNumber: 6, minDrops: 10, maxDrops: 11, name: 'Tán lá phát triển', artIndex: 3, isFlowering: false },
-  { stageNumber: 7, minDrops: 12, maxDrops: 14, name: 'Ra hoa vàng', artIndex: 3, isFlowering: true },
-  { stageNumber: 8, minDrops: 15, maxDrops: 16, name: 'Kết quả non', artIndex: 4, isFlowering: false },
-  { stageNumber: 9, minDrops: 17, maxDrops: 19, name: 'Quả lớn', artIndex: 4, isFlowering: false },
-  { stageNumber: 10, minDrops: 20, maxDrops: 20, name: 'Quả chín', artIndex: 5, isFlowering: false },
+  { stageNumber: 3, minDrops: 3, maxDrops: 4, name: 'Nảy mầm', artIndex: 2, isFlowering: false },
+  { stageNumber: 4, minDrops: 5, maxDrops: 6, name: 'Cây con', artIndex: 3, isFlowering: false },
+  { stageNumber: 5, minDrops: 7, maxDrops: 9, name: 'Phát triển dây', artIndex: 4, isFlowering: false },
+  { stageNumber: 6, minDrops: 10, maxDrops: 11, name: 'Tán lá phát triển', artIndex: 5, isFlowering: false },
+  { stageNumber: 7, minDrops: 12, maxDrops: 14, name: 'Ra hoa vàng', artIndex: 6, isFlowering: true },
+  { stageNumber: 8, minDrops: 15, maxDrops: 16, name: 'Kết quả non', artIndex: 7, isFlowering: false },
+  { stageNumber: 9, minDrops: 17, maxDrops: 19, name: 'Quả lớn', artIndex: 8, isFlowering: false },
+  { stageNumber: 10, minDrops: 20, maxDrops: 20, name: 'Quả chín', artIndex: 9, isFlowering: false },
 ];
 
 export const MELON_PRAISE_PHRASES = [

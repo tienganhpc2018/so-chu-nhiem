@@ -399,7 +399,8 @@ export function computeStudentDetailedProfile(student, allEvents = [], sessions 
 }
 
 /**
- * Khởi tạo trạng thái sổ cái bộ nhớ (hỗ trợ cả khóa buổi đã chốt `is_closed`)
+ * Khởi tạo trạng thái sổ cái bộ nhớ (hỗ trợ khóa buổi đã chốt `is_closed` và theo dõi từng quả `crops`
+ * theo `harvest_event_id` + `voided_by_event_id` — khớp 100% logic SQL V2.2 chống âm điểm khi đảo liên tiếp!)
  */
 export function createMelonLedgerState(initialEvents = [], initialSessions = []) {
   const events = Array.isArray(initialEvents) ? [...initialEvents] : [];
@@ -407,25 +408,46 @@ export function createMelonLedgerState(initialEvents = [], initialSessions = [])
   const sessionAuditLogs = [];
   const sourceIds = new Set(events.map((e) => e.source_event_id).filter(Boolean));
   const reversedIds = new Set(events.map((e) => e.reversed_event_id).filter(Boolean));
+  const crops = []; // { id, student_id, academic_year, crop_number, harvest_event_id, voided_by_event_id }
   const cropKeys = new Set();
 
-  const harvestedCountByKey = new Map();
   for (const ev of events) {
     if (ev.event_type === 'harvest' && (Number(ev.harvest_delta) || 0) > 0) {
       const k = `${ev.student_id}:${ev.academic_year}`;
-      const start = harvestedCountByKey.get(k) || 0;
+      const activeForStudent = crops.filter(
+        (c) => c.student_id === String(ev.student_id) && c.academic_year === ev.academic_year && !c.voided_by_event_id
+      );
+      const maxNum = activeForStudent.reduce((m, c) => Math.max(m, c.crop_number), 0);
       for (let i = 1; i <= ev.harvest_delta; i += 1) {
-        cropKeys.add(`${k}:${start + i}`);
+        const cropNumber = maxNum + i;
+        crops.push({
+          id: `${ev.id}_c${cropNumber}`,
+          student_id: String(ev.student_id),
+          academic_year: ev.academic_year,
+          crop_number: cropNumber,
+          harvest_event_id: String(ev.id),
+          voided_by_event_id: null,
+        });
+        cropKeys.add(`${k}:${cropNumber}`);
       }
-      harvestedCountByKey.set(k, start + ev.harvest_delta);
     } else if (ev.event_type === 'undo' && (Number(ev.harvest_delta) || 0) < 0) {
       const k = `${ev.student_id}:${ev.academic_year}`;
-      const cur = harvestedCountByKey.get(k) || 0;
       const voidQty = Math.abs(ev.harvest_delta);
-      for (let i = 0; i < voidQty; i += 1) {
-        cropKeys.delete(`${k}:${cur - i}`);
+      const targetEv = events.find((x) => String(x.id) === String(ev.reversed_event_id));
+      let candidates = crops
+        .filter(
+          (c) =>
+            c.student_id === String(ev.student_id) &&
+            c.academic_year === ev.academic_year &&
+            !c.voided_by_event_id &&
+            (targetEv?.event_type === 'harvest' ? c.harvest_event_id === String(targetEv.id) : true)
+        )
+        .sort((a, b) => b.crop_number - a.crop_number)
+        .slice(0, voidQty);
+      for (const c of candidates) {
+        c.voided_by_event_id = String(ev.id);
+        cropKeys.delete(`${k}:${c.crop_number}`);
       }
-      harvestedCountByKey.set(k, Math.max(0, cur - voidQty));
     }
   }
 
@@ -435,6 +457,7 @@ export function createMelonLedgerState(initialEvents = [], initialSessions = [])
     sessionAuditLogs,
     sourceIds,
     reversedIds,
+    crops,
     cropKeys,
     lockedStudents: new Set(),
   };
@@ -697,13 +720,19 @@ export function applyLedgerHarvestEvent(ledger, params) {
         ? currentState.pending
         : Math.min(quantity, currentState.pending);
 
-    const startCrop = currentState.harvested;
+    const activeCrops = (ledger.crops || []).filter(
+      (c) => c.student_id === String(studentId) && c.academic_year === academicYear && !c.voided_by_event_id
+    );
+    const startCrop = activeCrops.reduce((m, c) => Math.max(m, c.crop_number), 0);
+    const newCropNumbers = [];
     const newCropKeys = [];
     for (let i = 1; i <= harvestQty; i += 1) {
-      const cropKey = `${studentId}:${academicYear}:${startCrop + i}`;
+      const cropNum = startCrop + i;
+      const cropKey = `${studentId}:${academicYear}:${cropNum}`;
       if (ledger.cropKeys.has(cropKey)) {
-        throw new Error(`Mã vụ #${startCrop + i} đã được thưởng điểm trước đó.`);
+        throw new Error(`Mã vụ #${cropNum} đã được thưởng điểm trước đó.`);
       }
+      newCropNumbers.push(cropNum);
       newCropKeys.push(cropKey);
     }
 
@@ -731,6 +760,16 @@ export function applyLedgerHarvestEvent(ledger, params) {
     };
 
     newCropKeys.forEach((k) => ledger.cropKeys.add(k));
+    newCropNumbers.forEach((cropNum) => {
+      ledger.crops.push({
+        id: `${event.id}_c${cropNum}`,
+        student_id: String(studentId),
+        academic_year: academicYear,
+        crop_number: cropNum,
+        harvest_event_id: String(event.id),
+        voided_by_event_id: null,
+      });
+    });
     ledger.events.push(event);
     ledger.sourceIds.add(sourceEventId);
 
@@ -830,16 +869,38 @@ export function previewUndoImpact(ledger, targetEventId) {
   const cur = computeStudentMelonState({ id: target.student_id }, ledger.events, target.session_code);
   let cropsToVoid = 0;
   let pointsToDeduct = 0;
+  let cropIdsToVoid = [];
 
   if (target.event_type === 'harvest') {
-    cropsToVoid = Number(target.harvest_delta) || 0;
-    pointsToDeduct = Number(target.points_delta) || 0;
+    const activeForHarvest = (ledger.crops || [])
+      .filter((c) => c.harvest_event_id === String(target.id) && !c.voided_by_event_id)
+      .sort((a, b) => b.crop_number - a.crop_number);
+
+    if (activeForHarvest.length === 0) {
+      throw new Error('Lượt thu hoạch này không còn quả nào đang hiệu lực để hoàn tác (đã được thu hồi trước đó).');
+    }
+    cropsToVoid = activeForHarvest.length;
+    pointsToDeduct = cropsToVoid * POINTS_PER_MELON;
+    cropIdsToVoid = activeForHarvest.map((c) => c.id);
   } else if (target.event_type === 'water') {
-    const newTotalDrops = Math.max(0, cur.totalDrops - (Number(target.drops_delta) || 0));
+    const newTotalDrops = cur.totalDrops - (Number(target.drops_delta) || 0);
+    if (newTotalDrops < 0) {
+      throw new Error('Không thể hoàn tác vì tổng giọt sẽ âm.');
+    }
     const maxSupportedHarvest = Math.floor(newTotalDrops / DROPS_PER_MELON);
     if (cur.harvested > maxSupportedHarvest) {
       cropsToVoid = cur.harvested - maxSupportedHarvest;
       pointsToDeduct = cropsToVoid * POINTS_PER_MELON;
+      const activeForStudent = (ledger.crops || [])
+        .filter(
+          (c) =>
+            c.student_id === String(target.student_id) &&
+            c.academic_year === target.academic_year &&
+            !c.voided_by_event_id
+        )
+        .sort((a, b) => b.crop_number - a.crop_number)
+        .slice(0, cropsToVoid);
+      cropIdsToVoid = activeForStudent.map((c) => c.id);
     }
   }
 
@@ -848,6 +909,7 @@ export function previewUndoImpact(ledger, targetEventId) {
     affectsPoints: pointsToDeduct > 0,
     cropsToVoid,
     pointsToDeduct,
+    cropIdsToVoid,
     dropsDelta: -(Number(target.drops_delta) || 0),
   };
 }
@@ -865,10 +927,18 @@ export function applyLedgerUndoEvent(ledger, params) {
 
   assertCanWriteMelon({ actorRole, isAssignedTeacher });
 
+  if (ledger.sourceIds.has(sourceEventId)) {
+    const existing = ledger.events.find((e) => e.source_event_id === sourceEventId);
+    if (!existing || existing.event_type !== 'undo' || String(existing.reversed_event_id) !== String(targetEventId)) {
+      throw new Error(`Mã chống trùng hoàn tác (${sourceEventId}) đã được dùng cho giao dịch khác.`);
+    }
+    return { ok: true, idempotentReplay: true, requiresConfirmation: false, event: existing };
+  }
+
   const impact = previewUndoImpact(ledger, targetEventId);
   assertSessionOpenInLedger(ledger, impact.targetEvent.session_code);
 
-  if (impact.affectsPoints && !confirmPointImpact) {
+  if (impact.affectsPoints && confirmPointImpact !== true) {
     return {
       ok: false,
       requiresConfirmation: true,
@@ -877,7 +947,6 @@ export function applyLedgerUndoEvent(ledger, params) {
   }
 
   const target = impact.targetEvent;
-  const cur = computeStudentMelonState({ id: target.student_id }, ledger.events, target.session_code);
 
   const undoEvent = {
     id: createIdempotencyKey('ev'),
@@ -902,8 +971,12 @@ export function applyLedgerUndoEvent(ledger, params) {
   };
 
   if (impact.cropsToVoid > 0) {
-    for (let i = 0; i < impact.cropsToVoid; i += 1) {
-      ledger.cropKeys.delete(`${target.student_id}:${target.academic_year}:${cur.harvested - i}`);
+    const voidSet = new Set(impact.cropIdsToVoid || []);
+    for (const c of ledger.crops || []) {
+      if (voidSet.has(c.id) && !c.voided_by_event_id) {
+        c.voided_by_event_id = String(undoEvent.id);
+        ledger.cropKeys.delete(`${c.student_id}:${c.academic_year}:${c.crop_number}`);
+      }
     }
   }
 
@@ -913,6 +986,7 @@ export function applyLedgerUndoEvent(ledger, params) {
 
   return {
     ok: true,
+    idempotentReplay: false,
     requiresConfirmation: false,
     impact,
     event: undoEvent,

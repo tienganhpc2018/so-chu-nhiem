@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { getGrowthStageInfo } from '../config/melonConfig.js';
+import { MELON_ART_ASSETS, getGrowthStageInfo } from '../config/melonConfig.js';
 import {
   applyLedgerAttendanceEvent,
   applyLedgerHarvestEvent,
@@ -56,7 +56,7 @@ test('V1-01 Math: 19 + 5 giọt -> 1 quả chờ, dư 4; thu hoạch 1 quả -> 
   assert.equal(st.pending, 0);
   assert.equal(st.remainder, 19);
   assert.equal(st.points, 0);
-  assert.equal(st.artIndex, 4);
+  assert.equal(st.artIndex, 8); // 17-19 giọt -> art-mid-4.webp (Quả lớn)
 
   applyLedgerWaterEvent(ledger, {
     studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 5, todayVN: TODAY,
@@ -66,7 +66,7 @@ test('V1-01 Math: 19 + 5 giọt -> 1 quả chờ, dư 4; thu hoạch 1 quả -> 
   assert.equal(st.pending, 1);
   assert.equal(st.remainder, 4);
   assert.equal(st.points, 0);
-  assert.equal(st.artIndex, 5);
+  assert.equal(st.artIndex, 9); // 20/20 có quả chờ -> art-5.webp (Quả chín)
 
   const harv = applyLedgerHarvestEvent(ledger, {
     studentId: 's1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1,
@@ -487,6 +487,85 @@ test('V21-18 Routing vercel.json: Rewrite /vuon-dua hợp lệ và bảo vệ /a
   const src = cfg.rewrites[0].source;
   assert.equal(cfg.rewrites[0].destination, '/index.html');
   assert.ok(src.includes('api/') && src.includes('assets/') && src.includes('games/') && src.includes('images/'));
+});
+
+// === 3 BỘ KIỂM THỬ HỒI QUY MỚI V2.2 ===
+
+test('V22-19 10 Distinct Art Assets: Đủ 10 file tranh WebP riêng biệt khớp đúng bảng mốc giọt', () => {
+  assert.equal(MELON_ART_ASSETS.stages.length, 10);
+  assert.equal(new Set(MELON_ART_ASSETS.stages).size, 10);
+  const expectedFiles = [
+    [0, 0, 'art-0.webp'],
+    [1, 0, 'art-mid-1.webp'],
+    [2, 0, 'art-mid-1.webp'],
+    [3, 0, 'art-1.webp'],
+    [5, 0, 'art-mid-2.webp'],
+    [8, 0, 'art-2.webp'],
+    [10, 0, 'art-mid-3.webp'],
+    [13, 0, 'art-3.webp'],
+    [15, 0, 'art-4.webp'],
+    [18, 0, 'art-mid-4.webp'],
+    [4, 1, 'art-5.webp'],
+  ];
+  for (const [r, p, file] of expectedFiles) {
+    const info = getGrowthStageInfo(r, p);
+    assert.ok(MELON_ART_ASSETS.stages[info.artIndex].endsWith(file), `Expected ${file} for r=${r}, p=${p}`);
+  }
+});
+
+test('V22-20 Regression (-10 Bug): 19+5 -> hái 1 -> hoàn tác +5 -> hoàn tác lần hái PHẢI TỪ CHỐI, không âm điểm', () => {
+  const ledger = createMelonLedgerState();
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'r1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 19, sourceEventId: 'rw19', todayVN: TODAY,
+  });
+  const w5 = applyLedgerWaterEvent(ledger, {
+    studentId: 'r1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 5, sourceEventId: 'rw5', todayVN: TODAY,
+  });
+  const h1 = applyLedgerHarvestEvent(ledger, {
+    studentId: 'r1', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 1, sourceEventId: 'rh1',
+  });
+
+  // Đảo +5 -> thu hồi quả của h1, điểm về 0
+  applyLedgerUndoEvent(ledger, { targetEventId: w5.event.id, confirmPointImpact: true, sourceEventId: 'ru1' });
+
+  // Đảo tiếp h1 -> PHẢI TỪ CHỐI vì không còn quả hiệu lực
+  assert.throws(
+    () => applyLedgerUndoEvent(ledger, { targetEventId: h1.event.id, confirmPointImpact: true, sourceEventId: 'ru2' }),
+    /không còn quả nào đang hiệu lực/i
+  );
+
+  const ledgerNet = ledger.events.reduce((s, e) => s + (Number(e.points_delta) || 0), 0);
+  const st = computeStudentMelonState({ id: 'r1' }, ledger.events, S1);
+  assert.equal(st.totalDrops, 19);
+  assert.equal(st.harvested, 0);
+  assert.equal(st.points, 0);
+  assert.equal(ledgerNet, 0);
+});
+
+test('V22-21 Partial Multi-Crop Undo: 45 giọt -> hái 2 -> đảo 10 giọt (thu hồi 1 quả) -> đảo lần hái chỉ trừ nốt 1 quả còn lại', () => {
+  const ledger = createMelonLedgerState();
+  applyLedgerWaterEvent(ledger, {
+    studentId: 'r2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 35, sourceEventId: 'p35', todayVN: TODAY,
+  });
+  const w10 = applyLedgerWaterEvent(ledger, {
+    studentId: 'r2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, dropsDelta: 10, sourceEventId: 'p10', todayVN: TODAY,
+  });
+  const h2 = applyLedgerHarvestEvent(ledger, {
+    studentId: 'r2', classId: CLASS_ID, academicYear: YEAR, sessionCode: S1, sessionDate: TODAY, quantity: 2, sourceEventId: 'ph2',
+  });
+
+  applyLedgerUndoEvent(ledger, { targetEventId: w10.event.id, confirmPointImpact: true, sourceEventId: 'pu1' });
+  const res2 = applyLedgerUndoEvent(ledger, { targetEventId: h2.event.id, confirmPointImpact: true, sourceEventId: 'pu2' });
+  assert.equal(res2.impact.cropsToVoid, 1);
+  assert.equal(res2.impact.pointsToDeduct, 10);
+
+  const ledgerNet = ledger.events.reduce((s, e) => s + (Number(e.points_delta) || 0), 0);
+  const st = computeStudentMelonState({ id: 'r2' }, ledger.events, S1);
+  assert.equal(st.totalDrops, 35);
+  assert.equal(st.harvested, 0);
+  assert.equal(st.pending, 1);
+  assert.equal(st.points, 0);
+  assert.equal(ledgerNet, 0);
 });
 
 (async () => {

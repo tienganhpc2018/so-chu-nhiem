@@ -60,8 +60,25 @@ ALTER TABLE IF EXISTS public.melon_profiles SET SCHEMA archive_melon_v2;
 ALTER TABLE IF EXISTS public.melon_session_audit_logs SET SCHEMA archive_melon_v2;
 ALTER TABLE IF EXISTS public.melon_sessions SET SCHEMA archive_melon_v2;
 
--- 3. (Tùy chọn) Kiểm tra các dòng điểm Vườn dưa đã cộng vào point_history mà KHÔNG đụng dữ liệu cũ:
--- SELECT * FROM public.point_history WHERE reason LIKE '[MELON_GARDEN%';
+-- 3. Phục hồi điểm trong point_history bằng GIAO DỊCH BÙ (KHÔNG XÓA dòng lịch sử cũ):
+-- Kiểm tra số điểm ròng đã cộng từ Vườn dưa theo từng học sinh:
+-- SELECT student_id, class_id,
+--        SUM(CASE WHEN action_type = 'deduct' THEN -points_changed ELSE points_changed END) AS melon_net_points
+-- FROM public.point_history
+-- WHERE reason LIKE '[MELON_GARDEN%'
+-- GROUP BY student_id, class_id
+-- HAVING SUM(CASE WHEN action_type = 'deduct' THEN -points_changed ELSE points_changed END) > 0;
+--
+-- Nếu cần thu hồi về đúng trạng thái trước khi bật Vườn dưa mà vẫn giữ trọn nhật ký:
+-- INSERT INTO public.point_history (student_id, class_id, points_changed, reason, action_type)
+-- SELECT student_id, class_id,
+--        SUM(CASE WHEN action_type = 'deduct' THEN -points_changed ELSE points_changed END),
+--        '[MELON_GARDEN_ROLLBACK] Thu hồi bù điểm Vườn dưa khi hoàn nguyên phiên bản',
+--        'deduct'
+-- FROM public.point_history
+-- WHERE reason LIKE '[MELON_GARDEN%'
+-- GROUP BY student_id, class_id
+-- HAVING SUM(CASE WHEN action_type = 'deduct' THEN -points_changed ELSE points_changed END) > 0;
 ```
 
 > Sau bước trên, quay mã nguồn giao diện về commit trước khi tích hợp (`git revert <commit>`); toàn bộ dữ liệu cũ của LMS giữ nguyên 100%, đồng thời dữ liệu Vườn Dưa vẫn nằm nguyên vẹn trong `archive_melon_v2` để khôi phục hoặc đối soát bất cứ lúc nào.

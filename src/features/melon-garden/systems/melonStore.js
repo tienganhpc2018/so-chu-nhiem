@@ -23,14 +23,18 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export const MELON_RT_CHANNEL_NAME = 'mrhai_melon_garden_rt_v2';
 
 /**
- * Bảo vệ tuyệt đối: Trên nhánh Vercel Preview (*-git-feat-*.vercel.app) hoặc khi bật safe mode,
- * TUYỆT ĐỐI KHÔNG ghi vào Supabase Production — tự động chạy ở chế độ Xem thử Preview cục bộ có nhãn rõ ràng.
+ * Xác định chế độ Preview an toàn (không dựa vào tên miền như căn cứ duy nhất):
+ * Ưu tiên biến môi trường tường minh (VITE_MELON_ENV / VITE_MELON_PREVIEW_SAFE_MODE),
+ * sau đó mới kiểm tra dự phòng tên miền nhánh preview (*-git-feat-*).
  */
 export function isPreviewSafeMode() {
+  const envMode = String(import.meta?.env?.VITE_MELON_ENV || '').toLowerCase();
+  if (envMode === 'preview' || envMode === 'demo') return true;
+  if (envMode === 'production' || envMode === 'staging') return false;
+  if (import.meta?.env?.VITE_MELON_PREVIEW_SAFE_MODE === 'true') return true;
   if (typeof window === 'undefined') return false;
   const host = (window.location.hostname || '').toLowerCase();
   if (host.includes('-git-feat-') || host.includes('-git-preview-')) return true;
-  if (import.meta?.env?.VITE_MELON_PREVIEW_SAFE_MODE === 'true') return true;
   return false;
 }
 
@@ -470,26 +474,15 @@ export async function recordMelonAttendance({
   });
 
   if (mode === 'supabase_server' && isValidUuid(classId) && isValidUuid(studentId)) {
-    const { data, error } = await supabase
-      .from('melon_events')
-      .insert({
-        class_id: classId,
-        student_id: studentId,
-        academic_year: academicYear,
-        session_code: sessionCode,
-        session_date: sessionDate,
-        event_type: 'attendance',
-        activity_code: 'attendance',
-        label: res.event.label,
-        drops_delta: 0,
-        harvest_delta: 0,
-        points_delta: 0,
-        attendance_status: res.event.attendance_status,
-        source: 'attendance_sync',
-        source_event_id: sourceEventId,
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc('melon_record_attendance', {
+      p_class_id: classId,
+      p_student_id: studentId,
+      p_academic_year: academicYear,
+      p_session_code: sessionCode,
+      p_session_date: sessionDate,
+      p_attendance_status: res.event.attendance_status,
+      p_source_event_id: sourceEventId,
+    });
 
     if (error) {
       const err = new Error(error.message || 'Không thể lưu trạng thái điểm danh lên Supabase.');
@@ -498,8 +491,9 @@ export async function recordMelonAttendance({
       throw err;
     }
 
-    broadcastMelonLiveEvent({ classId, academicYear, event: data });
-    return { confirmedByServer: true, event: data, events: [...currentEvents, data] };
+    const insertedEvent = data?.event || res.event;
+    broadcastMelonLiveEvent({ classId, academicYear, event: insertedEvent });
+    return { confirmedByServer: true, event: insertedEvent, events: [...currentEvents, insertedEvent] };
   }
 
   writeLocalJson(getLocalLedgerKey(classId, academicYear), ledger.events);
