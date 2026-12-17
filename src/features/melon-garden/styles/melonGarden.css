@@ -1,0 +1,285 @@
+/* Giao diện Vườn Dưa Tri Thức MR HAI (V2.0) — giữ trọn tinh thần minh họa ấm áp của bản gốc */
+/* Scope hoàn toàn trong .melon-garden-root để không ảnh hưởng giao diện LMS xung quanh */
+
+.melon-garden-root {
+  --mg-bg: #f6f4df;
+  --mg-header: #104735;
+  --mg-green: #187451;
+  --mg-ink: #184837;
+  --mg-border: #d6dfcb;
+  --mg-ripe-bg: #fff1c8;
+  --mg-ripe-border: #e4ac39;
+  --mg-abs-bg: #ebebe6;
+  --mg-abs-ink: #787674;
+
+  background: var(--mg-bg);
+  color: var(--mg-ink);
+  font-family: 'Be Vietnam Pro', 'Inter', Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+.melon-garden-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.melon-tile {
+  position: relative;
+  height: max(96px, calc((100dvh - 208px) / 5));
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  background: linear-gradient(180deg, #fffcf3 0%, #fffdf9 100%);
+  border: 1.5px solid var(--mg-border);
+  box-shadow: 0 2px 0 rgba(22, 62, 25, 0.08);
+  border-radius: 12px;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.melon-tile:hover {
+  border-color: #219467;
+  box-shadow: 0 3px 8px rgba(16, 71, 53, 0.12);
+}
+
+.melon-tile--ripe {
+  background: linear-gradient(180deg, #fff5d4 0%, #ffefc0 100%);
+  border-color: var(--mg-ripe-border);
+  box-shadow: 0 0 0 1px rgba(228, 172, 57, 0.3), 0 3px 10px rgba(237, 146, 52, 0.18);
+}
+
+.melon-tile--absent {
+  background: var(--mg-abs-bg);
+  color: var(--mg-abs-ink);
+  border-color: #d3d3cd;
+}
+
+.melon-tile--absent .melon-tile-img {
+  opacity: 0.52;
+  filter: grayscale(0.25);
+}
+
+.melon-tile--selected {
+  border-color: #0e7490;
+  box-shadow: 0 0 0 2px rgba(14, 116, 144, 0.35);
+}
+
+/* Phát sáng 2-3 giây khi học sinh vừa được cộng giọt (đặc biệt nổi bật ở TV Presentation Mode) */
+.melon-tile--highlight {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 0 18px rgba(251, 191, 36, 0.5);
+  z-index: 2;
+}
+
+/* Chế độ nhúng trong khung tab LMS */
+.melon-garden-embedded .melon-tile {
+  height: max(102px, calc((100dvh - 268px) / 5));
+}
+
+/* Toàn màn hình / Modal full viewport: 8x5 gọn gàng không cuộn ở cả 1366x768 và 1920x1080 */
+.melon-garden-fullscreen .melon-tile {
+  height: max(94px, calc((100dvh - 220px) / 5));
+}
+
+/* Chế độ trình chiếu Tivi (ẩn thanh quản trị -> ô rộng thoáng hơn nữa) */
+.melon-garden-tv .melon-tile {
+  height: max(112px, calc((100dvh - 118px) / 5));
+  padding: 5px 8px;
+}
+
+.melon-tile-name {
+  font-size: clamp(11.5px, 0.92vw, 15px);
+  line-height: 1.2;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.melon-tile-meta {
+  font-size: clamp(10px, 0.78vw, 12.5px);
+  line-height: 1.15;
+}
+
+.melon-tile-img-wrap {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.melon-tile-img {
+  max-height: 100%;
+  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.melon-meter {
+  width: 100%;
+  height: 5px;
+  background: #e6ecdf;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.melon-meter-fill {
+  display: block;
+  height: 100%;
+  background: #40aa70;
+  transition: width 220ms ease;
+}
+
+.melon-tile--ripe .melon-meter-fill {
+  background: #ed9234;
+}
+
+/* Hiệu ứng tưới nước: giọt nước rơi + lá cây rung nhẹ */
+.melon-wet::after {
+  content: '💧 💧 💧';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+  font-size: 15px;
+  pointer-events: none;
+  animation: melonRainDrop 680ms ease-out forwards;
+  z-index: 4;
+}
+
+.melon-wet .melon-tile-img {
+  animation: melonLeafSway 520ms ease-in-out;
+}
+
+/* Hiệu ứng số giọt nổi lên trên ô */
+.melon-float-delta {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35);
+  animation: melonFloatUp 1400ms ease-out forwards;
+}
+
+/* Hiệu ứng ánh hoa vàng nở */
+.melon-flower-sparkle::before {
+  content: '✨ 🌼 ✨';
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  pointer-events: none;
+  animation: melonFloatUp 1300ms ease-out forwards;
+  z-index: 5;
+}
+
+@keyframes melonRainDrop {
+  0% {
+    top: 0;
+    opacity: 1;
+  }
+  100% {
+    top: 72%;
+    opacity: 0;
+  }
+}
+
+@keyframes melonLeafSway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-3deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes melonFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -2px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -26px) scale(1);
+  }
+}
+
+/* Tablet: 5 cột khi full viewport, 3 cột khi nhúng cạnh Sidebar ở 768px-1024px để không cắt chữ tên HS */
+@media (max-width: 1099px) {
+  .melon-garden-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .melon-garden-embedded .melon-garden-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .melon-tile,
+  .melon-garden-embedded .melon-tile,
+  .melon-garden-fullscreen .melon-tile,
+  .melon-garden-tv .melon-tile {
+    height: 144px;
+  }
+}
+
+/* Điện thoại: 2 cột (360px, 390px, 412px...) */
+@media (max-width: 720px) {
+  .melon-garden-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .melon-tile,
+  .melon-garden-embedded .melon-tile,
+  .melon-garden-fullscreen .melon-tile,
+  .melon-garden-tv .melon-tile {
+    height: 160px;
+    padding: 7px 8px;
+  }
+  .melon-tile-name {
+    font-size: 13.5px;
+  }
+  .melon-tile-meta {
+    font-size: 11.5px;
+  }
+}
+
+/* Tôn trọng cài đặt giảm chuyển động */
+@media (prefers-reduced-motion: reduce) {
+  .melon-wet::after,
+  .melon-wet .melon-tile-img,
+  .melon-float-delta,
+  .melon-flower-sparkle::before {
+    animation: none;
+  }
+  .melon-meter-fill,
+  .melon-tile {
+    transition: none;
+  }
+}

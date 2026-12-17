@@ -32,6 +32,7 @@ export default function ArmyMarchQuickQuizModal({
   targetStudents = [],
   onAwardSingle,
   onAwardTeam,
+  onVerifiedMelonReward,
 }) {
   const [activeTab, setActiveTab] = useState('play'); // 'play' | 'manage'
   const [category, setCategory] = useState('all');
@@ -145,6 +146,15 @@ export default function ArmyMarchQuickQuizModal({
       onAwardTeam?.(targetStudents, pts, winningTeam);
     } else {
       targetStudents.forEach((st) => onAwardSingle?.(st, pts));
+    }
+    // Chỉ thưởng giọt nước Vườn Dưa khi học sinh TRẢ LỜI ĐÚNG đã xác minh (KHÔNG thưởng lúc gọi tên)
+    if (isCorrect && currentQuestion) {
+      const outcomeType = pts >= 5 ? 'excellent_task' : pts >= 3 ? 'hard_question' : 'correct';
+      onVerifiedMelonReward?.({
+        students: targetStudents,
+        questionId: currentQuestion.id,
+        outcomeType,
+      });
     }
   };
 

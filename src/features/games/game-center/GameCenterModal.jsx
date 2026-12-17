@@ -78,7 +78,7 @@ export default function GameCenterModal({
                   MR HAI – GAME CENTER
                 </h1>
                 <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black">
-                  5 TRÒ CHƠI 60FPS
+                  {GAME_CENTER_REGISTRY.length} MODULE HỌC TẬP
                 </span>
               </div>
               <p className="text-xs text-amber-100/95 font-semibold">

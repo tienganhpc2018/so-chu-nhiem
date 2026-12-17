@@ -20,6 +20,7 @@ import ArmyMarchLeaderboard from './army-march/ArmyMarchLeaderboard';
 import ArmyMarchWinnerModal from './army-march/ArmyMarchWinnerModal';
 import ArmyMarchStudentModal from './army-march/ArmyMarchStudentModal';
 import ArmyMarchQuickQuizModal from './army-march/ArmyMarchQuickQuizModal';
+import { awardVerifiedGameMelonDrops } from '../../melon-garden/systems/melonGameBridge';
 
 export default function ArmyMarchModal({
   isOpen,
@@ -603,6 +604,21 @@ export default function ArmyMarchModal({
             targetStudents={chosenStudents}
             onAwardSingle={handleAwardBonus}
             onAwardTeam={handleAwardWholeTeam}
+            onVerifiedMelonReward={({ students: rewardedList, questionId, outcomeType }) => {
+              if (!resolvedClassId || !Array.isArray(rewardedList)) return;
+              rewardedList.forEach((st) => {
+                awardVerifiedGameMelonDrops({
+                  classId: resolvedClassId,
+                  studentId: st.id,
+                  gameType: 'army_march',
+                  sessionId: resolvedClassId,
+                  roundId: `march_${selectionMode}`,
+                  questionOrAttemptId: questionId || 'quiz',
+                  outcomeType,
+                  teacherConfirmed: true,
+                }).catch(() => {});
+              });
+            }}
           />
         </div>
       </div>

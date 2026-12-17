@@ -2,6 +2,22 @@
 
 export const GAME_CENTER_REGISTRY = [
   {
+    id: 'melon_garden',
+    modalKey: 'melonGarden',
+    order: 0,
+    badge: 'THI ĐUA 🍉',
+    title: 'Vườn Dưa Tri Thức',
+    englishTitle: 'Knowledge Melon Garden',
+    brand: 'MR HAI – THI ĐUA',
+    icon: '🍉',
+    coverImage: '/games/melon-garden/art-5.webp',
+    fallbackGradient: 'from-[#104735] via-[#187451] to-emerald-700',
+    description:
+      'Vườn dưa toàn cảnh 8×5 lấy cảm hứng Mai An Tiêm: ghi nhận +1/+2/+3/+5 giọt theo buổi, 20 giọt chín 1 quả, thu hoạch thủ công +10 điểm thi đua.',
+    tags: ['Thi đua theo buổi', '20 giọt = 1 quả', 'Xuất Excel', 'Lưới 8×5'],
+    supportsCrossGameAntiRepeat: false,
+  },
+  {
     id: 'christmas_race',
     modalKey: 'christmasRace',
     order: 1,

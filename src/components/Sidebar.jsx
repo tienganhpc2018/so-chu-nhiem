@@ -23,10 +23,19 @@ import {
   ChevronRight,
   PhoneCall,
   ClipboardCheck,
-  Gamepad2
+  Gamepad2,
+  Sprout,
+  X
 } from 'lucide-react';
 
-export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProfile = null }) => {
+export const Sidebar = ({
+  activeTab,
+  onTabChange,
+  studentCount = 18,
+  teacherProfile = null,
+  mobileOpen = false,
+  onCloseMobile = null,
+}) => {
   const [collapsed, setCollapsed] = useState(false);
 
   const menuGroups = [
@@ -36,6 +45,12 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
         { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
         { id: 'behavior', label: 'Sổ Nề Nếp 4.0', icon: Award, badge: 'MỚI 4.0', badgeColor: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white font-black' },
         { id: 'assessment', label: 'Sổ Đánh Giá Môn Học', icon: ClipboardCheck, badge: 'AI 4.0', badgeColor: 'bg-teal-100 text-teal-800 font-black' }
+      ]
+    },
+    {
+      title: 'THI ĐUA',
+      items: [
+        { id: 'melongarden', label: 'Vườn dưa', icon: Sprout, badge: 'MỚI 🍉', badgeColor: 'bg-emerald-100 text-emerald-800 font-black' }
       ]
     },
     {
@@ -67,11 +82,23 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
   ];
 
   return (
-    <aside
-      className={`bg-white border-r border-purple-100 flex flex-col justify-between transition-all duration-300 z-30 sticky top-0 h-screen ${
-        collapsed ? 'w-20' : 'w-64'
-      }`}
-    >
+    <>
+      {/* Lớp phủ tối khi mở Mobile Drawer trên điện thoại (< 768px) */}
+      {mobileOpen && (
+        <div
+          onClick={() => onCloseMobile?.()}
+          className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-sm md:hidden"
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`bg-white border-r border-purple-100 flex flex-col justify-between transition-all duration-300 h-screen ${
+          collapsed ? 'md:w-20' : 'md:w-64'
+        } w-72 fixed inset-y-0 left-0 z-50 md:sticky md:top-0 md:z-30 transform ${
+          mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
       {/* Top Header Logo */}
       <div className="p-4 border-b border-purple-50 flex items-center justify-between">
         {!collapsed ? (
@@ -94,16 +121,29 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
           </div>
         )}
 
-        <button
-          onClick={() => {
-            soundFx.playClick();
-            setCollapsed(!collapsed);
-          }}
-          className="p-1.5 text-purple-400 hover:text-purple-700 hover:bg-purple-50 rounded-xl transition-colors"
-          title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-        >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onCloseMobile?.()}
+            className="md:hidden p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+            title="Đóng menu"
+            aria-label="Đóng menu điều hướng"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.playClick();
+              setCollapsed(!collapsed);
+            }}
+            className="hidden md:inline-flex p-1.5 text-purple-400 hover:text-purple-700 hover:bg-purple-50 rounded-xl transition-colors"
+            title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+          >
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
 
       {/* Main Vertical Menu Scroll Area */}
@@ -125,6 +165,7 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
                   onClick={() => {
                     soundFx.playClick();
                     onTabChange(item.id);
+                    onCloseMobile?.();
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-extrabold transition-all ${
                     isActive
@@ -188,5 +229,6 @@ export const Sidebar = ({ activeTab, onTabChange, studentCount = 18, teacherProf
         </div>
       )}
     </aside>
+    </>
   );
 };

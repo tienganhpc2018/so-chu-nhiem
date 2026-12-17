@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { soundFx } from '../utils/soundEffects';
-import { ChevronDown, CheckCircle2, School } from 'lucide-react';
+import { ChevronDown, CheckCircle2, School, Menu } from 'lucide-react';
 
 export const Header = ({
   activeTabTitle = 'Trang chủ',
@@ -10,7 +10,8 @@ export const Header = ({
   onSelectClass,
   teacherProfile = null,
   onOpenSettings,
-  onOpenAddClass
+  onOpenAddClass,
+  onOpenMobileMenu
 }) => {
   const [showClassDropdown, setShowClassDropdown] = useState(false);
 
@@ -19,16 +20,29 @@ export const Header = ({
   const teacherAvatar = teacherProfile?.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${teacherName}`;
 
   return (
-    <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-purple-100 px-6 py-4 flex items-center justify-between shadow-sm">
+    <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-purple-100 px-3 sm:px-6 py-2.5 sm:py-4 flex items-center justify-between gap-2 shadow-sm">
       
-      {/* Title & Subtitle */}
-      <div>
-        <h1 className="text-xl font-extrabold text-slate-800 tracking-tight">
-          {activeTabTitle}
-        </h1>
-        <p className="text-xs font-semibold text-slate-400 mt-0.5">
-          {activeTabSubtitle}
-        </p>
+      {/* Mobile Menu Button + Title & Subtitle */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            soundFx.playClick();
+            onOpenMobileMenu?.();
+          }}
+          aria-label="Mở menu điều hướng"
+          className="md:hidden shrink-0 p-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition-colors"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-xl font-extrabold text-slate-800 tracking-tight truncate">
+            {activeTabTitle}
+          </h1>
+          <p className="text-[11px] sm:text-xs font-semibold text-slate-400 mt-0.5 truncate hidden sm:block">
+            {activeTabSubtitle}
+          </p>
+        </div>
       </div>
 
       {/* Right Controls Pill Bar (Image 1, 2, 5 Style) */}

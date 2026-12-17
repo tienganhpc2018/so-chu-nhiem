@@ -41,6 +41,7 @@ export const TopActionBar = ({
   onOpenBoatMan,
   onOpenArmyMarch,
   onOpenChristmasRace,
+  onOpenMelonGarden,
   onOpenGameCenter,
   onOpenTimer,
   onOpenSeatingChart,
@@ -179,6 +180,22 @@ export const TopActionBar = ({
         >
           <span>🎮</span>
           <span>MR HAI GAME CENTER</span>
+        </button>
+
+        {/* GHIM #0: Vườn Dưa Tri Thức MR HAI */}
+        <button
+          onClick={() => {
+            soundFx.playClick();
+            onOpenMelonGarden?.();
+          }}
+          className="shrink-0 flex items-center space-x-1.5 px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#104735] via-[#187451] to-emerald-600 text-white font-black text-xs shadow-md shadow-emerald-200 border-2 border-[#ffda72] hover:scale-105 active:scale-95 transition-all"
+          title="Vườn Dưa Tri Thức MR HAI: Tưới giọt kiến thức theo buổi, thu hoạch dưa chín +10 điểm thi đua & xuất Excel"
+        >
+          <span className="text-sm">🍉</span>
+          <span>Vườn Dưa Tri Thức</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-[#ffda72] text-[#523c09] text-[9px] font-black">
+            MỚI
+          </span>
         </button>
 
         {/* GHIM #1: Cuộc Đua Ông Già Noel (Christmas Race V1.0) */}

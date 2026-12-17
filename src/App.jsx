@@ -25,10 +25,35 @@ import { AssessmentPage } from './features/assessment/AssessmentPage';
 import { FilmReelView } from './features/film-reel/FilmReelView';
 import { BlindfoldDuckModal } from './features/blindfold-duck/BlindfoldDuckModal';
 
+const MelonGardenView = React.lazy(() =>
+  import('./features/melon-garden/components/MelonGardenView')
+);
+
 const MainLayout = () => {
   const { user, profile, loading } = useAuth();
+  const routeMelonParams = React.useMemo(() => {
+    try {
+      const path = (window.location.pathname || '').toLowerCase();
+      const params = new URLSearchParams(window.location.search || '');
+      const isVuonDua = path.includes('vuon-dua') || params.get('tab') === 'melongarden';
+      const rawMode = (params.get('mode') || '').toLowerCase();
+      return {
+        isVuonDua,
+        mode: rawMode === 'tv' ? 'tv' : rawMode === 'control' ? 'controller' : 'overview',
+        classId: params.get('classId') || null,
+        date: params.get('date') || null,
+        slot: params.get('slot') || null,
+      };
+    } catch {
+      return { isVuonDua: false, mode: 'overview', classId: null, date: null, slot: null };
+    }
+  }, []);
+
   const [activeTab, setActiveTab] = useState(() => {
     try {
+      if (routeMelonParams.isVuonDua) {
+        return 'melongarden';
+      }
       return localStorage.getItem('sochunhiem_active_tab') || 'behavior';
     } catch (e) {
       return 'behavior';
@@ -43,6 +68,7 @@ const MainLayout = () => {
   const [classes, setClasses] = useState([]);
   const [currentClass, setCurrentClass] = useState(null);
   const [students, setStudents] = useState([]);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Modals state
   const [modalState, setModalState] = useState({
@@ -228,6 +254,59 @@ const MainLayout = () => {
     return <Auth />;
   }
 
+  // Chế độ mở độc lập toàn màn hình cho /vuon-dua?mode=tv hoặc /vuon-dua?mode=control (ẩn hoàn toàn Sidebar & Header)
+  if (routeMelonParams.isVuonDua && (routeMelonParams.mode === 'tv' || routeMelonParams.mode === 'controller')) {
+    const requestedId = routeMelonParams.classId;
+    const isPreviewPlaceholder = !requestedId || requestedId === 'preview-class' || requestedId === 'no-class';
+    const authorizedClass = isPreviewPlaceholder
+      ? currentClass
+      : classes.find((c) => String(c.id) === String(requestedId));
+
+    if (!isPreviewPlaceholder && classes.length > 0 && !authorizedClass) {
+      return (
+        <div className="min-h-screen bg-[#f6f4df] flex items-center justify-center p-6 text-[#184837]">
+          <div className="max-w-md w-full bg-white rounded-3xl border-2 border-rose-200 p-6 text-center space-y-3 shadow-xl">
+            <div className="text-4xl">🔒</div>
+            <h1 className="text-lg font-black text-rose-800">Không có quyền truy cập lớp này</h1>
+            <p className="text-xs font-semibold text-slate-600">
+              Tài khoản giáo viên hiện tại không được phân công quản lý lớp được yêu cầu trong đường dẫn.
+            </p>
+            <a
+              href="/vuon-dua"
+              className="inline-block px-4 py-2 rounded-xl bg-[#187451] text-white text-xs font-black"
+            >
+              Về Vườn dưa của lớp mình
+            </a>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <React.Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#f6f4df] text-[#104735] font-black">
+            🍉 Đang mở Vườn dưa tri thức...
+          </div>
+        }
+      >
+        <MelonGardenView
+          classes={classes}
+          currentClass={authorizedClass || currentClass}
+          students={students}
+          teacherProfile={profile}
+          isModal={true}
+          isStandaloneTab={true}
+          initialMode={routeMelonParams.mode}
+          initialDate={routeMelonParams.date}
+          initialSlot={routeMelonParams.slot}
+          onSelectClass={setCurrentClass}
+          onPointsChanged={() => currentClass?.id && fetchStudents(currentClass.id)}
+        />
+      </React.Suspense>
+    );
+  }
+
   // Titles mapping per activeTab
   const tabTitleMap = {
     home: { title: 'Trang chủ', subtitle: 'Tổng quan tình hình và hoạt động học tập hôm nay' },
@@ -249,6 +328,7 @@ const MainLayout = () => {
     data: { title: 'Quản lý Dữ liệu', subtitle: 'Sao lưu, khôi phục và xuất file Excel' },
     settings: { title: 'Cài đặt hệ thống', subtitle: 'Thiết lập thông tin giáo viên và quy tắc lớp học' },
     duckgame: { title: 'Bịt Mắt Bắt Vịt - Trò Chơi Dân Gian', subtitle: 'Trò chơi học tiếng Anh tương tác & rèn luyện thính giác không gian' },
+    melongarden: { title: 'Vườn Dưa Tri Thức MR HAI', subtitle: 'Thi đua tích lũy giọt tri thức theo buổi học · 20 giọt chín 1 quả = +10 điểm thi đua' },
   };
 
   const currentTabInfo = tabTitleMap[activeTab] || tabTitleMap.home;
@@ -260,16 +340,18 @@ const MainLayout = () => {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-row">
       
-      {/* Sidebar Navigation (Left Vertical Menu) */}
+      {/* Sidebar Navigation (Left Vertical Menu + Mobile Drawer < 768px) */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={handleTabChange}
         studentCount={students.length}
         teacherProfile={profile}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         
         {/* Top Header Bar */}
         <Header
@@ -281,12 +363,30 @@ const MainLayout = () => {
           teacherProfile={profile}
           onOpenSettings={() => setActiveTab('settings')}
           onOpenAddClass={() => setActiveTab('classes')}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
         {/* 4-Tab Management Navigation Bar */}
-        {['classes', 'students', 'seating', 'attendance', 'behavior', 'assessment', 'rewards', 'filmreel'].includes(activeTab) && (
-          <div className="bg-white border-b border-slate-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-            <div className="flex items-center space-x-1.5 sm:space-x-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80">
+        {['classes', 'students', 'seating', 'attendance', 'behavior', 'assessment', 'rewards', 'filmreel', 'melongarden'].includes(activeTab) && (
+          <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center space-x-1.5 sm:space-x-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80 overflow-x-auto max-w-full">
+              <button
+                onClick={() => setActiveTab('melongarden')}
+                className={`shrink-0 flex items-center space-x-2 px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+                  activeTab === 'melongarden'
+                    ? 'bg-gradient-to-r from-[#104735] to-[#187451] text-white shadow-md shadow-emerald-200 scale-102'
+                    : 'text-[#104735] hover:bg-emerald-50'
+                }`}
+              >
+                <span>🍉</span>
+                <span>Vườn Dưa Tri Thức</span>
+                <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  activeTab === 'melongarden' ? 'bg-[#ffda72] text-[#523c09]' : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  V2.0
+                </span>
+              </button>
+
               <button
                 onClick={() => setActiveTab('behavior')}
                 className={`flex items-center space-x-2 px-4 py-2 rounded-xl font-bold text-xs sm:text-sm transition-all ${
@@ -425,7 +525,7 @@ const MainLayout = () => {
         )}
 
         {/* Page Content View */}
-        <main className="flex-1 p-6 overflow-y-auto">
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden ${activeTab === 'melongarden' ? 'p-0 sm:p-2' : 'p-3 sm:p-6'}`}>
           {activeTab === 'home' && (
             <HomeView
               currentClass={currentClass}
@@ -568,7 +668,27 @@ const MainLayout = () => {
             </div>
           )}
 
-          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && (
+          {activeTab === 'melongarden' && (
+            <React.Suspense
+              fallback={
+                <div className="p-8 text-center font-bold text-emerald-900 bg-[#f6f4df] rounded-2xl border border-[#d6dfcb]">
+                  🍉 Đang mở Vườn dưa tri thức MR HAI...
+                </div>
+              }
+            >
+              <MelonGardenView
+                classes={classes}
+                currentClass={currentClass}
+                students={students}
+                teacherProfile={profile}
+                isModal={false}
+                onSelectClass={setCurrentClass}
+                onPointsChanged={() => currentClass?.id && fetchStudents(currentClass.id)}
+              />
+            </React.Suspense>
+          )}
+
+          {activeTab !== 'home' && activeTab !== 'behavior' && activeTab !== 'assessment' && activeTab !== 'seating' && activeTab !== 'classes' && activeTab !== 'students' && activeTab !== 'leaderboard' && activeTab !== 'stats' && activeTab !== 'timetable' && activeTab !== 'rewards' && activeTab !== 'luckywheel' && activeTab !== 'filmstrip' && activeTab !== 'filmreel' && activeTab !== 'noisemeter' && activeTab !== 'timer' && activeTab !== 'links' && activeTab !== 'settings' && activeTab !== 'duckgame' && activeTab !== 'melongarden' && (
             <TeacherDashboard
               classes={classes}
               currentClass={currentClass}
